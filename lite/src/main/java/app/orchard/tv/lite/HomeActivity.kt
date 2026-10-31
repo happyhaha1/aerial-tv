@@ -105,6 +105,9 @@ class HomeActivity : Activity(), HomeView.Host {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideBars()
+        // A window of the TV's over the screensaver: one of its own keys was pressed, whose lift
+        // then went to that window (Coocaa C10's hotkey popup, issue #915; as in the full app).
+        if (!hasFocus && resumed && saver != null) hideSaver()
     }
 
     /**
@@ -128,6 +131,9 @@ class HomeActivity : Activity(), HomeView.Host {
         refreshDaily()
         Weather.refreshIfStale({ work.execute(it) }) { handler.post { showWeather() } }
         resetIdle()
+        if (SystemIntents.settingsBounced(this)) handler.postDelayed({
+            if (resumed && hasWindowFocus()) SystemIntents.showXiaomiSettingsPopup(this)
+        }, 400)
     }
 
     override fun onPause() {
@@ -153,11 +159,20 @@ class HomeActivity : Activity(), HomeView.Host {
         }
     }
 
+    /** Keys whose press came here and which have not been lifted yet. */
+    private val keysDown = HashSet<Int>()
+
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         resetIdle()
+        // A lift whose press never reached us still wakes the screensaver: some remotes' keys are
+        // pressed for a vendor hotkey service and only lifted for the app (Coocaa C10, issue #915).
+        val loneLift = e.action == KeyEvent.ACTION_UP && !e.isCanceled && !keysDown.contains(e.keyCode)
+        if (e.action == KeyEvent.ACTION_DOWN) keysDown.add(e.keyCode) else keysDown.remove(e.keyCode)
         if (saver != null) {
             if (e.action == KeyEvent.ACTION_DOWN) {
                 swallow = e.keyCode
+                hideSaver()
+            } else if (loneLift) {
                 hideSaver()
             }
             return true
@@ -509,6 +524,9 @@ class HomeActivity : Activity(), HomeView.Host {
         if (!keepBelow) closeAll()
         panels += p
         root.addView(p)
+        home.coveredBelow = 0
+        // Once Personalize has slid in (320 ms), Home draws only above it.
+        if (p is Personalize) handler.postDelayed({ if (panels.lastOrNull() === p) home.coveredBelow = p.covers }, 400)
         // Panels at the top right take the status pill's place, as in the full app.
         home.topRight.alpha = if (panels.any { it is ControlCenter || it is HiddenApps }) 0f else 1f
         redrawAllInSoftware()
@@ -516,6 +534,7 @@ class HomeActivity : Activity(), HomeView.Host {
 
     private fun closePanel() {
         panels.removeLastOrNull()?.let { root.removeView(it) }
+        home.coveredBelow = 0
         home.topRight.alpha = if (panels.any { it is ControlCenter || it is HiddenApps }) 0f else 1f
         redrawAllInSoftware()
     }

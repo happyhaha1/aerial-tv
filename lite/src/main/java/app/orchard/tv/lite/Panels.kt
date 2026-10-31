@@ -168,7 +168,15 @@ class ControlCenter(
             action = { locked { open(SystemIntents.network(context, netGlyph == Glyph.Ethernet)) } }
         }
         val settings = RoundButton(context, Glyph.Gear, context.getString(R.string.cc_settings)).apply {
-            action = { locked { if (!SystemIntents.openSettingsPanel(context)) open(SystemIntents.settings(context)) } }
+            action = {
+                locked {
+                    if (!SystemIntents.openSettingsPanel(context)) {
+                        val intent = SystemIntents.settings(context)
+                        SystemIntents.noteSettingsOpened(intent)
+                        open(intent)
+                    }
+                }
+            }
         }
         for ((i, b) in listOf(inputs, netButton, settings).withIndex()) {
             if (i > 0) buttons.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
@@ -380,6 +388,9 @@ class Personalize(
     private val qrView = android.widget.ImageView(context)
     private val phoneBody = TextView(context)
     private val phoneUrl = TextView(context)
+
+    /** How much of the screen's bottom the sheet hides whole once in: its height less its round top corners. */
+    val covers = Ui.pxi(360f - 30f)
 
     init {
         val sheetH = Ui.px(360f)
