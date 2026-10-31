@@ -190,6 +190,15 @@ Home Guard is running. Press Home on the remote.
 
 2026-10-31 本 fork 合并上游 1.74 后覆盖升级到 `versionCode=94`（`versionName=1.74`）：签名与已装的 1.67（81）一致，`adb install -r` 直接成功，没有卸载，配置和无障碍授权都保留。`cmd package compile -m speed -f` 后实测：飞牛货架刷新 `items=102`、`dumpsys accessibility` 里 `Service[label=Aerial 桌面守护, capabilities=8, eventTypes=TYPE_WINDOW_STATE_CHANGED]` 在，两个 voicecontrol 条目仍在；英雄版式（续播封面铺满、Dock 玻璃）和网格（壁纸 + 烟雾板）都截图看过。用 `input keyevent KEYCODE_HOME` 试主页键时前台会落到 PatchWall 并停在那里——这是上面第 128 行说的注入 HOME 不经过无障碍，不是守护失效；`am start -W` 拉回后正常。实体遥控器的主页键回归仍未做。
 
+## 「让 Aerial 更流畅」（1.73 的自补编译）
+
+2026-10-31 在这台上跑通了控制中心那一行，结果和上游的说明有出入，记录如下。
+
+- 用 `cmd package compile -m verify -f app.orchard.tv` 把 odex 退成未编译（88 KB），重启 Aerial 后日志出现 `self compile: uncompiled (odex 88 KB)`，控制中心里出现「让 Aerial 更流畅」（`SelfCompile.offered`，Android 9 < 31）。
+- 点下去 → 系统安装器「您要安装此应用的新版本吗」→ 小米加了一条「该版本未经过安全审核」，默认焦点在「取消更新」，要按右再按「继续更新」。装完 `lastUpdateTime` 更新、codePath 换成 `app.orchard.tv-G5My096-…`，`versionCode` 仍是 94。
+- **结果不是编好的状态**：`arm: [status=speed-profile] [reason=install]`，诊断行 `profile waiting=true, code=2; odex 93 KB` —— 等于没编译。dm 确实进了会话（`AerialUpdates: self compile: session 1442925262 committed, dex metadata 4244`），但 `dex2oat` 那行是 `--compiler-filter=speed-profile --profile-file-fd=13 --compilation-reason=install`：**不是 `install-dm`**，说明 Android 9 没把会话里的 `.dm` 当 profile 用（上游只在 Android 14 的小米 MFTR0 和 Android 11 的 TCL MT5879 上验过 `install-dm`），profile 是空的时候 speed-profile 只编了百来 KB。要真正编好仍需 `cmd package compile -m speed -f`：同一台电视上 `odex` 从 93 KB 变成 15145 KB、`status=speed`，force-stop 后仍在。装完 Aerial 自己写 profile 后由系统后台 dexopt 补上没等（守护在这台上很少让 Aerial 空闲）。
+- **副作用：重装换了 codePath，无障碍守护绑不上**（就是上面「覆盖安装/升级后 Home Guard 绑不上」那条）。`enabled_accessibility_services` 里 Aerial 还在，`dumpsys accessibility | grep label=Aerial` 为空；守护进程被系统拉起（`Start proc … for service HomeGuardService`）也没用，等了 60 秒没自愈。按文档 `am force-stop` + `am start -W` 后恢复（`label=Aerial 桌面守护` 回来，前台是 Aerial）。`SelfCompile` 记了 `tried for this version=true`，所以这一版不会再给第二次机会。
+
 ## 明文 HTTP（飞牛影视 / 弹幕服务）
 
 这台是 Android 9（SDK 28），会按 `network_security_config.xml` 拒绝明文 HTTP。飞牛影视和弹幕服务是局域网里的 HTTP 设备，地址由户主在手机页输入，预先列不进配置，所以 2026-10-28 起本 fork 的配置里加了 `base-config cleartextTrafficPermitted="true"`（HTTPS 仍按系统证书校验）。
