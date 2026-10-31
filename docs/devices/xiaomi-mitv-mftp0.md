@@ -188,6 +188,8 @@ Home Guard is running. Press Home on the remote.
 
 装的是 1.14（`versionCode=15`）。安装输出**没有提到通知监听失败**，这一项是后来排查才发现的。后续覆盖升级到 1.16 时触发了上面的 APK 路径问题。
 
+2026-10-31 本 fork 合并上游 1.74 后覆盖升级到 `versionCode=94`（`versionName=1.74`）：签名与已装的 1.67（81）一致，`adb install -r` 直接成功，没有卸载，配置和无障碍授权都保留。`cmd package compile -m speed -f` 后实测：飞牛货架刷新 `items=102`、`dumpsys accessibility` 里 `Service[label=Aerial 桌面守护, capabilities=8, eventTypes=TYPE_WINDOW_STATE_CHANGED]` 在，两个 voicecontrol 条目仍在；英雄版式（续播封面铺满、Dock 玻璃）和网格（壁纸 + 烟雾板）都截图看过。用 `input keyevent KEYCODE_HOME` 试主页键时前台会落到 PatchWall 并停在那里——这是上面第 128 行说的注入 HOME 不经过无障碍，不是守护失效；`am start -W` 拉回后正常。实体遥控器的主页键回归仍未做。
+
 ## 明文 HTTP（飞牛影视 / 弹幕服务）
 
 这台是 Android 9（SDK 28），会按 `network_security_config.xml` 拒绝明文 HTTP。飞牛影视和弹幕服务是局域网里的 HTTP 设备，地址由户主在手机页输入，预先列不进配置，所以 2026-10-28 起本 fork 的配置里加了 `base-config cleartextTrafficPermitted="true"`（HTTPS 仍按系统证书校验）。
