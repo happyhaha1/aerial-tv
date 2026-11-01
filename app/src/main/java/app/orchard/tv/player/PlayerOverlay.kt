@@ -215,10 +215,13 @@ fun ControlBar(state: PlayerOverlayState, onSeek: (Float) -> Unit) {
         Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
             // The official order, top to bottom: the tabs, the open tab's rows on the plate, the
             // progress line along the bottom edge.
-            TabRow(state.tab, state.panelFocused, paused = state.paused)
+            TabRow(state.tab, state.panelFocused)
             Panel(state.panel, state.menuIndex, state.panelFocused, state.sectionFocus, state.onSections)
             Progress(state, onSeek)
         }
+        // The official player keeps its play/pause circle in the middle of the screen over
+        // everything else: a translucent dark disc with a white triangle or pause pair.
+        PlayCircle(state.paused, Modifier.align(Alignment.Center))
         state.notice?.let {
             BasicText(
                 stringResource(R.string.fnos_resumed, it), style = Type.Headline.copy(color = Color.White),
@@ -269,22 +272,15 @@ fun EndScreen(state: PlayerOverlayState) {
     }
 }
 
-/**
- * The tabs across the top of the panel, and the round play/pause circle the fnOS player puts in
- * their middle. The circle keeps the middle of the screen while the tabs leave room for it and
- * moves right of them when they do not: seven tabs in Russian run past the centre.
- */
+/** The tabs across the top of the panel: plain labels, the focused one a white pill. */
 @Composable
-private fun TabRow(tab: MenuKind, panelFocused: Boolean, paused: Boolean) {
-    // The official style (PlayControlTextStyle, halved): 32dp tall, at least 180dp wide, 44dp of
-    // padding each side, bold 32dp text, and 32dp between items, from 36dp off the left edge. The
-    // circle sits in the middle of the screen behind them, as the official one does: its row is
-    // wide enough that the labels either side of it stay readable.
+private fun TabRow(tab: MenuKind, panelFocused: Boolean) {
+    // The official row fills the width: the labels sit at even intervals from edge to edge (the
+    // photos put 选集 near x=125 and 弹幕 near x=790 on a 960 wide canvas).
     Box(Modifier.fillMaxWidth().height(56.dp)) {
-        PlayCircle(paused, Modifier.align(Alignment.Center))
         Row(
-            Modifier.align(Alignment.CenterStart).padding(start = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MenuKind.entries.filter { it.onBar }.forEach { kind ->
@@ -312,23 +308,25 @@ private fun TabRow(tab: MenuKind, panelFocused: Boolean, paused: Boolean) {
 /** The circle the fnOS player puts in the middle of its tabs: a play triangle or a pause pair. */
 @Composable
 private fun PlayCircle(paused: Boolean, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(56.dp)) {
-        drawCircle(Color.White.copy(alpha = 0.92f))
+    // The official disc: translucent black with the icon in white, 84dp across (the photos put it
+    // near a twelfth of the screen width).
+    Canvas(modifier.size(84.dp)) {
+        drawCircle(Color.Black.copy(alpha = 0.38f))
         val c = Offset(size.width / 2, size.height / 2)
-        val dark = Color.Black.copy(alpha = 0.75f)
+        val light = Color.White.copy(alpha = 0.95f)
         if (paused) {
-            val w = size.width * 0.09f
-            val h = size.height * 0.34f
-            drawRect(dark, Offset(c.x - w * 1.6f, c.y - h / 2), Size(w, h))
-            drawRect(dark, Offset(c.x + w * 0.6f, c.y - h / 2), Size(w, h))
+            val w = size.width * 0.075f
+            val h = size.height * 0.30f
+            drawRect(light, Offset(c.x - w * 1.7f, c.y - h / 2), Size(w, h))
+            drawRect(light, Offset(c.x + w * 0.7f, c.y - h / 2), Size(w, h))
         } else {
             val path = androidx.compose.ui.graphics.Path().apply {
-                moveTo(c.x - size.width * 0.10f, c.y - size.height * 0.17f)
-                lineTo(c.x + size.width * 0.17f, c.y)
-                lineTo(c.x - size.width * 0.10f, c.y + size.height * 0.17f)
+                moveTo(c.x - size.width * 0.08f, c.y - size.height * 0.15f)
+                lineTo(c.x + size.width * 0.15f, c.y)
+                lineTo(c.x - size.width * 0.08f, c.y + size.height * 0.15f)
                 close()
             }
-            drawPath(path, dark)
+            drawPath(path, light)
         }
     }
 }
@@ -372,10 +370,13 @@ private fun Panel(
     sectionFocus: Int,
     onSections: Boolean,
 ) {
+    // The official plate is 444dp tall on its 1920 canvas — 222dp here — and keeps that height
+    // whichever tab is open (the owner: 切换的时候高度是不会切换的).
     Column(
         Modifier.fillMaxWidth()
+            .height(222.dp)
             .background(Color.Black.copy(alpha = 0.5f))
-            .padding(horizontal = 40.dp, vertical = 20.dp),
+            .padding(horizontal = 40.dp, vertical = 16.dp),
     ) {
         menu.note?.let {
             BasicText(
