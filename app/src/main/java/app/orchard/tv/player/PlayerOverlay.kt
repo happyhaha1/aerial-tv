@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,6 +39,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -50,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import app.orchard.tv.fnos.rememberCover
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.text.Cue
 import app.orchard.tv.R
@@ -384,7 +387,10 @@ private fun Panel(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
-        if (menu.sections.isEmpty()) {
+        val cards = menu.cards
+        if (cards != null && menu.grid) {
+            CardRow(cards, focused, focusedHere, menu.host, menu.token)
+        } else if (menu.sections.isEmpty()) {
             Rows(menu.entries, focused, focusedHere)
         } else {
             Row {
@@ -423,6 +429,103 @@ private fun Panel(
     }
 }
 
+/**
+ * 选集 as the official player draws it: 共 N over a row of stills, each with its title under it (blue
+ * for the episode playing) and its running time under that. Four fit; the window follows the focus.
+ * The two marks at the right end switch the list between this row and plain rows.
+ */
+@Composable
+private fun CardRow(
+    cards: List<EpisodeCard>,
+    focused: Int,
+    focusedHere: Boolean,
+    host: String,
+    token: String?,
+) {
+    Box(Modifier.fillMaxWidth()) {
+        Column {
+            BasicText(
+                stringResource(R.string.player_episodes_count, cards.size),
+                style = Type.Caption.copy(color = Color.White.copy(alpha = 0.75f)),
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                panelWindow(cards.size, focused).forEach { index ->
+                    val card = cards[index]
+                    val on = focusedHere && index == focused
+                    Column(Modifier.width(180.dp)) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(101.dp)
+                                .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(6.dp)),
+                        ) {
+                            rememberCover(host, card.poster, 320, token)?.let {
+                                Image(
+                                    it, contentDescription = null, contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)),
+                                )
+                            }
+                            if (on) {
+                                Box(
+                                    Modifier.fillMaxSize()
+                                        .border(3.dp, Color.White, RoundedCornerShape(6.dp)),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        BasicText(
+                            card.label,
+                            style = Type.Caption.copy(
+                                color = if (card.current) EpisodeBlue else Color.White,
+                            ),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        if (card.duration.isNotEmpty()) {
+                            BasicText(
+                                card.duration,
+                                style = Type.Caption.copy(color = Color.White.copy(alpha = 0.55f)),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // The official marks: a list on the left, a grid on the right, the one in use brighter.
+        Row(
+            Modifier.align(Alignment.TopEnd),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ViewMark(list = true, on = false)
+            ViewMark(list = false, on = true)
+        }
+    }
+}
+
+/** The blue the official player writes the episode playing in. */
+private val EpisodeBlue = Color(0xFF4C8DFF)
+
+/** One of the two 选集 view marks: three lines for the list, four squares for the grid. */
+@Composable
+private fun ViewMark(list: Boolean, on: Boolean) {
+    val tint = if (on) Color.White else Color.White.copy(alpha = 0.45f)
+    Canvas(Modifier.size(16.dp)) {
+        if (list) {
+            repeat(3) { i ->
+                drawRect(
+                    tint, Offset(0f, size.height * (0.15f + 0.3f * i)),
+                    Size(size.width, size.height * 0.12f),
+                )
+            }
+        } else {
+            val w = size.width * 0.42f
+            val h = size.height * 0.42f
+            listOf(Offset(0f, 0f), Offset(w * 1.38f, 0f), Offset(0f, h * 1.38f), Offset(w * 1.38f, h * 1.38f))
+                .forEach { drawRect(tint, it, Size(w, h)) }
+        }
+    }
+}
 /** One column of rows: the check for what is playing, the label, and the value at the right end. */
 @Composable
 private fun Rows(entries: List<MenuEntry>, focused: Int, focusedHere: Boolean) {

@@ -277,6 +277,12 @@
     <string name="player_subtitle_on_nas">fnOS қолданбасында реттеледі</string>
     <string name="player_settings_play">Автоойнату / кіріспе</string>
     <string name="player_lead_time">Кіріспе ұзақтығы</string>
+    <string name="player_episode_view">Эпизод көрінісі</string>
+    <string name="player_list">Тізім</string>
+    <string name="player_grid">Тор</string>
+    <string name="player_duration_hm">%1$d сағ %2$d мин</string>
+    <string name="player_duration_m">%1$d мин</string>
+    <string name="player_episodes_count">Барлығы %1$d</string>
     <string name="player_duration">Ұзақтығы</string>
     <string name="player_end_title">Ойнату аяқталды</string>
     <string name="player_next">Келесі серия</string>

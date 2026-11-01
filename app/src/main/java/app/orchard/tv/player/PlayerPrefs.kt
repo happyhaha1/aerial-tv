@@ -15,7 +15,7 @@ object PlayerPrefs {
     private const val KEY_ASPECT = "aspect"
     private const val KEY_SKIP = "skip_marks"
     private const val KEY_AUTOPLAY = "autoplay"
-
+    private const val KEY_EPISODE_GRID = "episode_grid"
     /** Kinds of track choice; the key prefixes of one title's remembered languages. */
     const val AUDIO = "audio"
     const val TEXT = "text"
@@ -66,5 +66,12 @@ object PlayerPrefs {
         prefs(context).edit().putBoolean(KEY_AUTOPLAY, on).apply()
     }
 
+
+    /** Whether 选集 draws its episodes as a row of stills (the official grid) or as a list. */
+    fun episodeGrid(context: Context): Boolean = prefs(context).getBoolean(KEY_EPISODE_GRID, true)
+
+    fun setEpisodeGrid(context: Context, grid: Boolean) {
+        prefs(context).edit().putBoolean(KEY_EPISODE_GRID, grid).apply()
+    }
     private fun prefs(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 }

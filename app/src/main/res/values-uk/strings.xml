@@ -277,6 +277,12 @@
     <string name="player_subtitle_on_nas">Налаштовується у застосунку fnOS</string>
     <string name="player_settings_play">Автовідтв. / заставка</string>
     <string name="player_lead_time">Довжина заставки</string>
+    <string name="player_episode_view">Вигляд епізодів</string>
+    <string name="player_list">Список</string>
+    <string name="player_grid">Сітка</string>
+    <string name="player_duration_hm">%1$d год %2$d хв</string>
+    <string name="player_duration_m">%1$d хв</string>
+    <string name="player_episodes_count">Усього %1$d</string>
     <string name="player_duration">Тривалість</string>
     <string name="player_end_title">Відтворення завершено</string>
     <string name="player_next">Наступна серія</string>

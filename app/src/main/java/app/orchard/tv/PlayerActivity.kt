@@ -70,6 +70,7 @@ import app.orchard.tv.player.DANMAKU_OPACITIES
 import app.orchard.tv.player.DANMAKU_SIZES
 import app.orchard.tv.player.DanmakuRow
 import app.orchard.tv.player.EndScreen
+import app.orchard.tv.player.EpisodeCard
 import app.orchard.tv.player.Episodes
 import app.orchard.tv.player.FailureAction
 import app.orchard.tv.player.FnosDataSource
@@ -124,6 +125,7 @@ class PlayerActivity : ComponentActivity() {
     private var player: ExoPlayer? = null
     private var client: FnosClient? = null
     private var token: String? = null
+    private var fnosHost = ""
     private var item by mutableStateOf(FnosPlayItem("", "", "", 0, 0, "", 0, 0, "", ""))
     private var mediaGuid = ""
     private var durationMs by mutableLongStateOf(0L)
@@ -246,6 +248,7 @@ class PlayerActivity : ComponentActivity() {
         if (session != null) {
             client = FnosClient(session.host, session.token, session.user)
             token = session.token
+            fnosHost = session.host
         } else {
             fail(getString(R.string.player_signin), allowRetry = false)
         }
@@ -847,6 +850,17 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** "S1 E3  Title" for the menus, or the guid when the NAS gave neither. */
+    /** The running time under a card, as the official player writes it: 1 小时 53 分钟. */
+    private fun episodeDuration(sec: Long): String {
+        if (sec <= 0) return ""
+        val minutes = (sec + 30) / 60
+        return if (minutes >= 60) {
+            getString(R.string.player_duration_hm, minutes / 60, minutes % 60)
+        } else {
+            getString(R.string.player_duration_m, minutes)
+        }
+    }
+
     private fun episodeTitle(episode: FnosPlayItem): String {
         val number = if (episode.season > 0 && episode.episode > 0) {
             getString(R.string.fnos_episode, episode.season, episode.episode)
@@ -953,10 +967,23 @@ class PlayerActivity : ComponentActivity() {
             ),
         )
 
+        // 选集 is cards in the official player: each episode's still, its title and its running time,
+        // the one playing in blue. The list form is still there for the icon on the right.
         MenuKind.Episodes -> PanelMenu(
             R.string.player_episodes,
             episodes.map { MenuEntry(episodeTitle(it), current = it.guid == item.guid) }
                 .ifEmpty { listOf(MenuEntry(getString(R.string.player_empty_episodes), enabled = false)) },
+            cards = episodes.takeIf { it.isNotEmpty() }?.map {
+                EpisodeCard(
+                    label = episodeTitle(it),
+                    poster = it.poster,
+                    duration = episodeDuration(it.durationSec),
+                    current = it.guid == item.guid,
+                )
+            },
+            grid = PlayerPrefs.episodeGrid(this),
+            host = fnosHost,
+            token = token,
         )
 
         // 设置 is two columns too: 连播/片头片尾, 画面比例, 播放信息, 解码方式 on the left, the open
@@ -970,6 +997,10 @@ class PlayerActivity : ComponentActivity() {
                         MenuEntry(
                             getString(R.string.player_autoplay),
                             value = settingsRowLabel(SettingsRow.Autoplay),
+                        ),
+                        MenuEntry(
+                            getString(R.string.player_episode_view),
+                            value = settingsRowLabel(SettingsRow.EpisodeView),
                         ),
                         MenuEntry(
                             getString(R.string.player_skip),
@@ -1217,6 +1248,7 @@ class PlayerActivity : ComponentActivity() {
         when (row) {
             SettingsRow.Autoplay -> PlayerPrefs.setAutoplay(this, !PlayerPrefs.autoplay(this))
             SettingsRow.SkipMarks -> PlayerPrefs.setSkipMarks(this, !PlayerPrefs.skipMarks(this))
+            SettingsRow.EpisodeView -> PlayerPrefs.setEpisodeGrid(this, !PlayerPrefs.episodeGrid(this))
             SettingsRow.Aspect -> openSettingsPage()
             // The decoder is the player's own: the software retry already builds that player, so the
             // switch is that retry in either direction, from the position the viewer is at.
@@ -1239,6 +1271,9 @@ class PlayerActivity : ComponentActivity() {
     private fun settingsRowLabel(row: SettingsRow): String = when (row) {
         SettingsRow.Autoplay -> getString(if (PlayerPrefs.autoplay(this)) R.string.player_on else R.string.player_off)
         SettingsRow.SkipMarks -> getString(if (PlayerPrefs.skipMarks(this)) R.string.player_on else R.string.player_off)
+        SettingsRow.EpisodeView -> getString(
+            if (PlayerPrefs.episodeGrid(this)) R.string.player_grid else R.string.player_list,
+        )
         SettingsRow.Aspect -> getString(aspectLabel(aspectMode))
         SettingsRow.Decoder -> getString(if (softwareOnly) R.string.player_decoder_sw else R.string.player_decoder_hw)
         SettingsRow.Info -> currentResolution

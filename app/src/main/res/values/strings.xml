@@ -285,6 +285,12 @@
     <string name="player_subtitle_on_nas">Set up in the fnOS app</string>
     <string name="player_settings_play">Autoplay / intro</string>
     <string name="player_lead_time">Opening length</string>
+    <string name="player_episode_view">Episode view</string>
+    <string name="player_list">List</string>
+    <string name="player_grid">Grid</string>
+    <string name="player_duration_hm">%1$d hr %2$d min</string>
+    <string name="player_duration_m">%1$d min</string>
+    <string name="player_episodes_count">%1$d episodes</string>
     <string name="player_duration">Length</string>
     <string name="player_end_title">Finished</string>
     <string name="player_next">Next episode</string>

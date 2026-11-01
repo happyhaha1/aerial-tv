@@ -63,6 +63,7 @@ enum class DanmakuRow(@StringRes val label: Int) {
 enum class SettingsRow(@StringRes val label: Int) {
     Autoplay(R.string.player_autoplay),
     SkipMarks(R.string.player_skip),
+    EpisodeView(R.string.player_episode_view),
     Aspect(R.string.player_aspect),
     Decoder(R.string.player_decoder_mode),
     Info(R.string.player_info),
@@ -99,6 +100,24 @@ data class PanelMenu(
     val entries: List<MenuEntry> = emptyList(),
     val note: String? = null,
     val sections: List<Section> = emptyList(),
+    /** 选集 draws cards rather than rows: [cards] is that list, [grid] whether they sit in a row. */
+    val cards: List<EpisodeCard>? = null,
+    val grid: Boolean = true,
+    /** Where the stills come from: the NAS's address and the session's token. */
+    val host: String = "",
+    val token: String? = null,
+)
+
+/**
+ * One card of 选集, as the fnOS player draws it: the episode's still, its title under it (blue while
+ * it is the one playing) and the running time under that.
+ */
+@Immutable
+data class EpisodeCard(
+    val label: String,
+    val poster: String,
+    val duration: String,
+    val current: Boolean,
 )
 
 /** One tile of a two-column panel and the rows it opens. */
