@@ -1114,6 +1114,17 @@ class PlayerActivity : ComponentActivity() {
         wake()
     }
 
+    /**
+     * Up from the top of a panel: the plate folds back down and the keys return to the tab row, the
+     * way the official player's Up does (`TrimPlayerView` calls `v(true)` on it). The bar stays up.
+     */
+    private fun closePanel() {
+        panelFocused = false
+        onSections = true
+        Sounds.focusMoved()
+        wake()
+    }
+
     /** Takes the focused row of the open panel. */
     private fun chooseEntry() {
         val kind = tab
@@ -1151,7 +1162,8 @@ class PlayerActivity : ComponentActivity() {
                 when (sectionFocus) {
                     0 -> when (menuIndex) {
                         0 -> PlayerPrefs.setAutoplay(this, !PlayerPrefs.autoplay(this))
-                        1 -> PlayerPrefs.setSkipMarks(this, !PlayerPrefs.skipMarks(this))
+                        1 -> PlayerPrefs.setEpisodeGrid(this, !PlayerPrefs.episodeGrid(this))
+                        2 -> PlayerPrefs.setSkipMarks(this, !PlayerPrefs.skipMarks(this))
                     }
                     1 -> ASPECTS.getOrNull(menuIndex)?.let { setAspect(it) }
                     3 -> {
@@ -1436,10 +1448,11 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /**
-     * The controls' keys. With the keys in the tab row: left and right change the tab (its content
-     * is already under them, as the fnOS player shows it), Down or OK steps into the rows, and Up or
-     * Menu puts the controls away. With the keys in the rows: up and down move, OK chooses, Back
-     * goes back up to the tabs.
+     * The controls' keys, as the fnOS player's own key listeners read them (`TrimPlayerView`): on the
+     * tab row, left and right change the tab, Down or OK opens its panel, Up or Menu puts the
+     * controls away; in the panel, up and down move, and **Up at the top row closes the panel** the
+     * way the official seek bar's listener does (`i3 == 19 → v(true)`), so leaving it never needs
+     * Back. Back still goes back up a level.
      */
     private fun navigate(code: Int) {
         if (panelFocused) {
@@ -1465,7 +1478,11 @@ class PlayerActivity : ComponentActivity() {
                         }
                         wake()
                     }
-                    KeyEvent.KEYCODE_DPAD_UP -> if (onSections) stepSection(-1) else stepMenu(-1, rows)
+                    KeyEvent.KEYCODE_DPAD_UP -> when {
+                        onSections && sectionFocus == 0 -> closePanel()
+                        onSections -> stepSection(-1)
+                        else -> stepMenu(-1, rows)
+                    }
                     KeyEvent.KEYCODE_DPAD_DOWN -> if (onSections) stepSection(1) else stepMenu(1, rows)
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
                         if (onSections) {
@@ -1481,7 +1498,9 @@ class PlayerActivity : ComponentActivity() {
             }
             val size = menu.entries.size
             when (code) {
-                KeyEvent.KEYCODE_DPAD_UP -> stepMenu(-1, size)
+                // The top of the list hands the keys back to the tabs, as Up does in the official
+                // panel; only there, so moving inside a long list still works.
+                KeyEvent.KEYCODE_DPAD_UP -> if (menuIndex <= 0) closePanel() else stepMenu(-1, size)
                 KeyEvent.KEYCODE_DPAD_DOWN -> stepMenu(1, size)
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> chooseEntry()
                 else -> Unit
