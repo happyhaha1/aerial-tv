@@ -213,8 +213,10 @@ fun StatusLayer(state: PlayerOverlayState) {
 fun ControlBar(state: PlayerOverlayState, onSeek: (Float) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
-            Panel(state.panel, state.menuIndex, state.panelFocused, state.sectionFocus, state.onSections)
+            // The official order, top to bottom: the tabs, the open tab's rows on the plate, the
+            // progress line along the bottom edge.
             TabRow(state.tab, state.panelFocused, paused = state.paused)
+            Panel(state.panel, state.menuIndex, state.panelFocused, state.sectionFocus, state.onSections)
             Progress(state, onSeek)
         }
         state.notice?.let {
@@ -275,15 +277,13 @@ fun EndScreen(state: PlayerOverlayState) {
 @Composable
 private fun TabRow(tab: MenuKind, panelFocused: Boolean, paused: Boolean) {
     // The official style (PlayControlTextStyle, halved): 32dp tall, at least 180dp wide, 44dp of
-    // padding each side, bold 32dp text, and 32dp between items, from 36dp off the left edge.
-    BoxWithConstraints(Modifier.fillMaxWidth().height(56.dp)) {
-        var tabsEnd by remember { mutableStateOf(0.dp) }
-        val localDensity = LocalDensity.current
+    // padding each side, bold 32dp text, and 32dp between items, from 36dp off the left edge. The
+    // circle sits in the middle of the screen behind them, as the official one does: its row is
+    // wide enough that the labels either side of it stay readable.
+    Box(Modifier.fillMaxWidth().height(56.dp)) {
+        PlayCircle(paused, Modifier.align(Alignment.Center))
         Row(
-            Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = 18.dp)
-                .onSizeChanged { tabsEnd = with(localDensity) { it.width.toDp() } },
+            Modifier.align(Alignment.CenterStart).padding(start = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -293,7 +293,7 @@ private fun TabRow(tab: MenuKind, panelFocused: Boolean, paused: Boolean) {
                     Modifier
                         .widthIn(min = 90.dp)
                         .height(32.dp)
-                        .background(if (focused) Color.White else Color.Transparent, RoundedCornerShape(16.dp)),
+                        .background(if (focused) Color.White else Color.Transparent, RoundedCornerShape(15.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText(
@@ -306,15 +306,6 @@ private fun TabRow(tab: MenuKind, panelFocused: Boolean, paused: Boolean) {
                 }
             }
         }
-        // The circle keeps the middle of the screen unless the tabs run into it; the official row
-        // (six tabs at 1920) does reach the middle, and its circle sits over the row.
-        val roomy = tabsEnd + 18.dp + 72.dp < maxWidth / 2 + 36.dp
-        PlayCircle(
-            paused,
-            Modifier
-                .align(Alignment.CenterStart)
-                .offset(x = if (roomy) (maxWidth / 2 - 36.dp) else tabsEnd + 18.dp + 12.dp),
-        )
     }
 }
 
