@@ -83,3 +83,12 @@
 **已按 §8 改的（2026-11-01 夜）**：标签行改成 `Arrangement.SpaceEvenly` 铺满整宽；内容页固定 `height(222.dp)`（切换标签高度不变）；播放圆钮移到屏幕正中、画在面板之上，样式改为**半透明黑圆 + 白色图标**、直径 84dp。面板里的选集仍是文字行（官方是 16:9 卡片），标题行、续播提示三件套、进度条 thumb 还没做。
 
 **选集卡片（2026-11-01 夜，已上真机）**：`共 N` + 一行 4 张 16:9 卡片（宽 180dp、间距 16dp），卡片下是集数标题（在播的用蓝色 `#4C8DFF`）+ 时长（`1 小时 54 分钟`），右侧两个标记是列表 / 宫格视图（`SettingsRow.EpisodeView` 在 设置 → 播放 里切换，默认宫格）。截图确认：`local/ui-captures` 之外的 /tmp/v7a.jpg。
+
+**进度条与「开面板时消失」的官方实现（2026-11-01 夜，从 APK 反编译确认）**：
+- `ViewTrimPlayerBinding` 里 `controlGroup`（`androidx.constraintlayout.widget.Group`）＝**标题 + 进度条 + 时间**一组；`tabView` 是标签行，`tabPageView` 是内容页（`FragmentTabView`），`tvProgress` 是时间文字。
+- `TrimPlayerView.B()` 把 `controlGroup` 和 `iptvLineView` 置 GONE；`D()` = 内容页打开且高度 > 0；`E()` = `controlGroup` 可见 **或** `iptvLineView` 可见 **或** `D()` —— 也就是说**内容页打开也算「控制条在」**，返回键因此能先关页。
+- 返回键：`keyCode == 4 && E()` → 若 `D()` 则 `v(true)` 关页（`C2720yQ.a(false)` 把页高 444dp→0、`marginTop` 0→44dp，300ms DecelerateInterpolator），然后 `B()` 收掉整条控制条。
+- 开页：`w()` → `U(true)`、`J.a(true)`，同时 `C2720yQ.a(true)` 把页高 0→444dp、`marginTop` 44→0、并把 `PlayerMediaInfoView` 的 alpha 1→0，**同一个 300ms 减速动画**。
+- 结论：官方**没有**单独的「隐藏进度条」标志；标题/进度条/时间就在内容页那一块区域里，页一展开就被盖住（`controlGroup` 与页同层，页在它上面），关页时再露出来。
+- Aerial 对应改法：底部块固定为 `标题 → 进度条 → 时间 → 标签行 → 内容页`；内容页高度 0↔222dp、标题块 alpha 1↔0，都是 300ms；面板底板改成 `0.72→0.94` 的黑色渐变，才盖得住画面和字幕（之前 50% 太透，字幕透出来）。
+- 进度条样式按户主红框照片：整宽（左右各 31dp 边距）、7dp 半透明白轨（0.45）、已播段 0.92 白、**圆 thumb** 直径 24dp、时间 `2:40 / 1:53:55` 在轨道下方左对齐。

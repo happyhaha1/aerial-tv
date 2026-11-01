@@ -1699,11 +1699,14 @@ class PlayerActivity : ComponentActivity() {
             val ui = PlayerOverlayState(
                 phase = state,
                 title = item.tvTitle.ifBlank { item.title },
-                subtitleLine = if (item.season > 0 && item.episode > 0) {
-                    stringResource(R.string.fnos_episode, item.season, item.episode)
-                } else {
-                    null
-                },
+                // The official line above the title is the episode's own name: 第 1 集·第 1 期: 再见朋友!
+                subtitleLine = item.title.ifBlank {
+                    if (item.season > 0 && item.episode > 0) {
+                        getString(R.string.fnos_episode, item.season, item.episode)
+                    } else {
+                        ""
+                    }
+                }.ifBlank { null },
                 positionMs = positionMs,
                 durationMs = durationMs,
                 notice = notice,
@@ -1723,6 +1726,11 @@ class PlayerActivity : ComponentActivity() {
                 endFocus = endFocus,
                 endNext = nextEpisode?.let { episodeTitle(it) },
                 endNote = if (ended) notice else null,
+                creditsFraction = if (durationMs > 0 && skipEndingMs > 0) {
+                    (1f - skipEndingMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                } else {
+                    0f
+                },
             )
             if (ended) {
                 EndScreen(ui)

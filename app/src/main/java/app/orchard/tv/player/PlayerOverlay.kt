@@ -1,6 +1,7 @@
 package app.orchard.tv.player
 
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -39,7 +40,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -104,6 +107,8 @@ data class PlayerOverlayState(
     val endNext: String? = null,
     /** A line under the end screen's title: "即将自动播放 …". */
     val endNote: String? = null,
+    /** Where the credits start on the bar, 0 to 1; 0 when the NAS did not say. */
+    val creditsFraction: Float = 0f,
 )
 
 /** How many lines of subtitles show at once, as the picture's own captions do. */
@@ -216,11 +221,27 @@ fun StatusLayer(state: PlayerOverlayState) {
 fun ControlBar(state: PlayerOverlayState, onSeek: (Float) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
-            // The official order, top to bottom: the tabs, the open tab's rows on the plate, the
-            // progress line along the bottom edge.
-            TabRow(state.tab, state.panelFocused)
-            Panel(state.panel, state.menuIndex, state.panelFocused, state.sectionFocus, state.onSections)
-            Progress(state, onSeek)
+            // The official order, top to bottom: the episode line, the title, the progress line, the
+            // clock, the tabs — and the plate under the tabs. Opening a tab grows the plate up from
+            // the bottom edge (444dp on the official canvas, 222dp here) while the title block fades
+            // out under it, both over 300 ms on a decelerating curve (C2720yQ.a in the APK).
+            val open by animateFloatAsState(
+                if (state.panelFocused) 1f else 0f,
+                animationSpec = tween(300, easing = Motion.EaseOut), label = "plate",
+            )
+            Box(Modifier.alpha(1f - open)) {
+                Column {
+                    TitleBlock(state.subtitleLine, state.title)
+                    Progress(state, onSeek)
+                    Clock(state)
+                }
+            }
+            TabRow(state.tab, panelFocused = state.panelFocused)
+            if (open > 0f) {
+                Box(Modifier.height(222.dp * open).clipToBounds()) {
+                    Panel(state.panel, state.menuIndex, state.panelFocused, state.sectionFocus, state.onSections)
+                }
+            }
         }
         // The official player keeps its play/pause circle in the middle of the screen over
         // everything else: a translucent dark disc with a white triangle or pause pair.
@@ -334,28 +355,71 @@ private fun PlayCircle(paused: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** The progress line along the bottom edge, with the position at each end. */
+/**
+ * The official progress line: a thick translucent track across the screen, the played part solid
+ * white, a round white thumb where the picture is, and a small dot where the credits begin.
+ */
 @Composable
 private fun Progress(state: PlayerOverlayState, onSeek: (Float) -> Unit) {
-    Box(Modifier.fillMaxWidth().height(26.dp)) {
-        Canvas(
-            Modifier.fillMaxWidth().height(26.dp).pointerInput(onSeek, state.durationMs) {
+    Canvas(
+        Modifier.fillMaxWidth().height(26.dp).padding(horizontal = 31.dp)
+            .pointerInput(onSeek, state.durationMs) {
                 detectTapGestures { offset ->
                     if (size.width > 0) onSeek((offset.x / size.width).coerceIn(0f, 1f))
                 }
             },
-        ) {
-            val y = size.height - 5.dp.toPx()
-            val progress =
-                if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
-            drawLine(Color.White.copy(alpha = 0.28f), Offset(0f, y), Offset(size.width, y), 3.dp.toPx())
-            drawLine(Color.White, Offset(0f, y), Offset(size.width * progress, y), 3.dp.toPx())
-        }
-        BasicText(
-            "${formatClock(state.positionMs)} / ${formatClock(state.durationMs)}",
-            style = Type.Caption.copy(color = Color.White.copy(alpha = 0.85f)),
-            modifier = Modifier.align(Alignment.TopEnd).padding(end = 18.dp, top = 1.dp),
+    ) {
+        val cy = size.height / 2
+        val progress =
+            if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
+        val thick = 7.dp.toPx()
+        drawLine(
+            Color.White.copy(alpha = 0.45f), Offset(0f, cy), Offset(size.width, cy), thick, StrokeCap.Round,
         )
+        if (progress > 0f) {
+            drawLine(
+                Color.White.copy(alpha = 0.92f), Offset(0f, cy), Offset(size.width * progress, cy), thick,
+                StrokeCap.Round,
+            )
+        }
+        // The thumb the official bar carries at the playhead.
+        drawCircle(Color.White, 12.dp.toPx(), Offset(size.width * progress, cy))
+        // The credits mark, when the NAS said where they start.
+        if (state.creditsFraction > 0f) {
+            drawCircle(Color.White.copy(alpha = 0.75f), 3.5f.dp.toPx(), Offset(size.width * state.creditsFraction, cy))
+        }
+    }
+}
+
+/** The clock under the bar, left-aligned as the official player writes it: 00:10 / 01:53:55. */
+@Composable
+private fun Clock(state: PlayerOverlayState) {
+    BasicText(
+        "${formatClock(state.positionMs)} / ${formatClock(state.durationMs)}",
+        style = Type.Caption.copy(color = Color.White.copy(alpha = 0.85f)),
+        modifier = Modifier.padding(start = 31.dp, top = 2.dp, bottom = 2.dp),
+    )
+}
+
+/** The episode line and the show's title above the bar, as the official player writes them. */
+@Composable
+private fun TitleBlock(subtitle: String?, title: String) {
+    Column(Modifier.padding(start = 31.dp, bottom = 8.dp)) {
+        subtitle?.takeIf { it.isNotBlank() }?.let {
+            BasicText(
+                it, style = Type.Caption.copy(color = Color.White.copy(alpha = 0.8f)),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (title.isNotBlank()) {
+            BasicText(
+                title,
+                style = Type.Headline.copy(
+                    color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                ),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -374,11 +438,12 @@ private fun Panel(
     onSections: Boolean,
 ) {
     // The official plate is 444dp tall on its 1920 canvas — 222dp here — and keeps that height
-    // whichever tab is open (the owner: 切换的时候高度是不会切换的).
+    // whichever tab is open (the owner: 切换的时候高度是不会切换的). It is dark enough to hide the
+    // picture and the subtitles under it, which is why the bar and the title vanish behind it.
     Column(
         Modifier.fillMaxWidth()
             .height(222.dp)
-            .background(Color.Black.copy(alpha = 0.5f))
+            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Black.copy(alpha = 0.94f))))
             .padding(horizontal = 40.dp, vertical = 16.dp),
     ) {
         menu.note?.let {
