@@ -265,6 +265,12 @@
     <string name="player_skip">Пропуск заставки</string>
     <string name="player_skip_none">В приложении fnOS нет отметок</string>
     <string name="player_skipped_opening">Заставка пропущена</string>
+    <string name="player_settings">Настройки</string>
+    <string name="player_autoplay">Автовоспроизведение</string>
+    <string name="player_decoder_mode">Декодер</string>
+    <string name="player_decoder_hw">Аппаратный</string>
+    <string name="player_decoder_sw">Программный</string>
+    <string name="player_info">О файле</string>
     <string name="player_on">Вкл.</string>
     <string name="player_off">Выкл.</string>
     <string name="player_current">Текущая</string>

@@ -265,6 +265,12 @@
     <string name="player_skip">Кіріспе өткізу</string>
     <string name="player_skip_none">fnOS қолданбасында белгі жоқ</string>
     <string name="player_skipped_opening">Кіріспе өткізілді</string>
+    <string name="player_settings">Параметрлер</string>
+    <string name="player_autoplay">Автоматты ойнату</string>
+    <string name="player_decoder_mode">Декодер</string>
+    <string name="player_decoder_hw">Аппараттық</string>
+    <string name="player_decoder_sw">Бағдарламалық</string>
+    <string name="player_info">Файл туралы</string>
     <string name="player_on">Қосулы</string>
     <string name="player_off">Өшірулі</string>
     <string name="player_current">Ағымдағы</string>

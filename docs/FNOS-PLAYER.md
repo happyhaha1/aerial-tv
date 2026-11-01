@@ -320,3 +320,26 @@ comment 18222 条，条目形如 `{"p":"0.00,1,16777215,[youku]","m":"…"}`。
 MFTP0 实测：E24 从 0 开播 → `fnos skipped opening to 99000`、`READY at 99000`。`skip_ending` 这条分支只在代码里走过：户主的季是 `skip_ending: 0`，没有真数据可验；要验得先在飞牛里给某季设片尾。
 
 **顺带**：覆盖安装后这台的守护有两次没绑上（`enabled_accessibility_services` 里还在，`dumpsys accessibility` 没有 Aerial），`am force-stop` + `am start` 有时无效，`adb reboot` 一定恢复；`settings put secure accessibility_enabled 0/1` 试过没用。
+
+## 15. 播放界面按飞牛原版重做（2026-11-01）
+
+户主要求「一比一复刻飞牛原版播放界面，再加弹幕」。做法是先把飞牛 TV（`com.trim.tv`，装在小米 MFTP0 上）的 APK 拉下来反编译，取它的布局和尺寸，再在 Compose 里按同一套比例画。
+
+**从官方 APK 取到的结构**（`res/mX.xml` = `layout/view_trim_player`，`PlayerInfoView` + `TvHorizontalGridView` + `FragmentTabView`）：
+
+- 底部往上：进度条区（`tabPageView` 的 `layout_marginBottom=44dp`）、面板（背景 `#80000000`）、标签行（`tab_view` 高 64dp、`marginStart=36dp`、`marginBottom=16dp`、`setHorizontalSpacing(32dp)`）、再上面是媒体信息。
+- 面板内的行：`TrimListTile` 400×80dp、左右 padding 36dp、行距 8dp；`PlayerSelectListView` 上下 padding 40dp；列表宽 1150dp（倍速/音频）或 780dp（字幕右栏）。
+- 官方 TV 的逻辑宽度是 1920（density 1.0），Aerial 的画布是 960×540dp，所以这些值一律除以 2 用。
+
+**现在的界面**（`player/PlayerOverlay.kt` 的 `ControlBar`）：底部 26dp 进度行（3dp 白线 + 右上角时间）、其上 `#80000000` 面板（行高 40dp、宽 640dp、左右 40dp 边距、选中行白底黑字、当前项打勾、右侧显示取值）、再上标签行（高 56dp、左起 18dp、间距 12dp、选中标签白底黑字圆角 16dp）、标签行中间一个 56dp 的播放/暂停圆钮（标签长到占满中间时自动右移，俄文七标签会越界）。标签顺序照飞牛：选集 / 画质 / 字幕 / 音频 / 倍速 / 设置，后面多一个「弹幕」——原版没有这一页。
+
+**按键**：控制栏收起时左右仍是快进快退（和以前一样）；收起状态下按上打开控制栏；标签行左右切页、下/OK 进入行、上下选行、OK 生效、返回回标签行、再返回收起控制栏。
+
+**和原版的差异**（都是功能上没有对应物，不是漏做）：
+
+- 字幕页只有轨道列表（关 / 各条），没有「添加字幕」「调整字幕」「下载全季字幕」——那是飞牛服务端的字幕任务，Aerial 不调这些接口。
+- 设置页是单列（自动连播、跳过片头片尾、画面比例、解码方式、播放信息），原版是左列四项 + 右栏明细；「高级」没有对应功能，未做。
+- 播放/暂停圆钮是显示状态用的，不吃焦点（遥控器 OK 在控制栏收起时就是播放/暂停）。
+- 弹幕页沿用原来的弹幕设置（开关、显示区域、字号、不透明度、速度）。
+
+**验证**：`fnos key … tab=… panel=…` 日志确认标签左右切换、下进入行、OK 生效、返回逐级退出；Standard/Guard 构建与 227×2 单测通过；MFTP0 上装好并 `compile -m speed -f`。**界面截图在这台电视上拿不到**：`screencap` 对 PlayerActivity 返回全黑，`screenrecord` 取帧是全绿（硬件视频层抓不到），所以视觉只能由户主现场看/拍照比对。

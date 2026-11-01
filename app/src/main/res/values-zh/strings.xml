@@ -272,6 +272,12 @@
     <string name="player_skip">跳过片头</string>
     <string name="player_skip_none">飞牛里没有设置片头片尾</string>
     <string name="player_skipped_opening">已跳过片头</string>
+    <string name="player_settings">设置</string>
+    <string name="player_autoplay">自动连播</string>
+    <string name="player_decoder_mode">解码方式</string>
+    <string name="player_decoder_hw">硬件解码</string>
+    <string name="player_decoder_sw">软件解码</string>
+    <string name="player_info">播放信息</string>
     <string name="player_on">开</string>
     <string name="player_off">关</string>
     <string name="player_current">当前</string>

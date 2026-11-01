@@ -81,6 +81,7 @@ import app.orchard.tv.player.PlayerOverlayState
 import app.orchard.tv.player.PlayerPhase
 import app.orchard.tv.player.PlayerPrefs
 import app.orchard.tv.player.SPEEDS
+import app.orchard.tv.player.SettingsRow
 import app.orchard.tv.player.SeekPace
 import app.orchard.tv.player.SoftwareDecoders
 import app.orchard.tv.player.StatusLayer
@@ -88,6 +89,7 @@ import app.orchard.tv.player.SubtitleLayer
 import app.orchard.tv.player.VideoFrame
 import app.orchard.tv.player.aspectLabel
 import app.orchard.tv.player.danmakuRowOf
+import app.orchard.tv.player.settingsRowOf
 import app.orchard.tv.player.playerBar
 import app.orchard.tv.player.speedLabel
 import app.orchard.tv.player.surfaceSize
@@ -187,8 +189,9 @@ class PlayerActivity : ComponentActivity() {
     private var tracks by mutableStateOf(Tracks.EMPTY)
     private var speed by mutableFloatStateOf(1f)
     private var aspectMode by mutableStateOf(AspectMode.Fit)
-    private var menu by mutableStateOf<MenuKind?>(null)
-    private var barFocus by mutableStateOf(MenuKind.Audio)
+    /** The tab the panel shows, whether the keys are down in its rows, and the row they are on. */
+    private var tab by mutableStateOf(MenuKind.Episodes)
+    private var panelFocused by mutableStateOf(false)
     private var menuIndex by mutableIntStateOf(0)
 
     // Capture on the main thread, send in order, and drain the final snapshot after destruction.
@@ -415,7 +418,7 @@ class PlayerActivity : ComponentActivity() {
                     Player.STATE_BUFFERING -> state = PlayerPhase.Buffering
                     Player.STATE_ENDED -> {
                         savePosition()
-                        val next = Episodes.next(episodes, item)
+                        val next = if (PlayerPrefs.autoplay(this@PlayerActivity)) Episodes.next(episodes, item) else null
                         if (next != null) playEpisode(next) else finish()
                     }
                 }
@@ -539,7 +542,7 @@ class PlayerActivity : ComponentActivity() {
         state = PlayerPhase.Failed
         retryJob?.cancel()
         // The failure is the whole screen: no panel, no bar, no "up next" plate underneath it.
-        menu = null
+        panelFocused = false
         controlsVisible = false
         upNext = null
         status = null
@@ -784,7 +787,7 @@ class PlayerActivity : ComponentActivity() {
         endingReached = true
         DiagLog.i("fnos reached the marked credits at ${p.currentPosition} of $duration")
         savePosition()
-        val next = Episodes.next(episodes, item)
+        val next = if (PlayerPrefs.autoplay(this)) Episodes.next(episodes, item) else null
         if (next != null) playEpisode(next) else finish()
     }
 
@@ -911,17 +914,15 @@ class PlayerActivity : ComponentActivity() {
                 .ifEmpty { listOf(MenuEntry(getString(R.string.player_empty_episodes), enabled = false)) },
         )
 
-        // The owner marks the opening and the credits in the fnOS app; this only decides whether
-        // Aerial follows them. Nothing to choose when the season carries no marks.
-        MenuKind.Skip -> PanelMenu(
-            R.string.player_skip,
-            if (skipOpeningMs <= 0 && skipEndingMs <= 0) {
-                listOf(MenuEntry(getString(R.string.player_skip_none), enabled = false))
-            } else {
-                val on = PlayerPrefs.skipMarks(this)
-                listOf(
-                    MenuEntry(getString(R.string.player_on), current = on),
-                    MenuEntry(getString(R.string.player_off), current = !on),
+        // The settings the fnOS player keeps in its own Settings tab: the two switches, the ratio
+        // list, the decoder and the file behind it.
+        MenuKind.Settings -> PanelMenu(
+            R.string.player_settings,
+            SettingsRow.entries.map { row ->
+                MenuEntry(
+                    label = getString(row.label),
+                    value = settingsRowLabel(row),
+                    enabled = row != SettingsRow.SkipMarks || skipOpeningMs > 0 || skipEndingMs > 0,
                 )
             },
         )
@@ -987,11 +988,10 @@ class PlayerActivity : ComponentActivity() {
         )
     }
 
-    /** Opens the focused button's panel, with the choice now playing under the focus. */
+    /** Puts the keys into the tab's rows, on the choice now playing. */
     private fun openPanel() {
-        val kind = barFocus
-        val entries = panelFor(kind).entries
-        menu = kind
+        val entries = panelFor(tab).entries
+        panelFocused = true
         menuIndex = (entries.indexOfFirst { it.current }.takeIf { it >= 0 } ?: 0)
             .coerceIn(0, (entries.size - 1).coerceAtLeast(0))
         Sounds.select()
@@ -1000,7 +1000,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** Takes the focused row of the open panel. */
     private fun chooseEntry() {
-        val kind = menu ?: return
+        val kind = tab
         val entry = panelFor(kind).entries.getOrNull(menuIndex)
         if (entry == null || !entry.enabled) {
             Sounds.limit()
@@ -1017,19 +1017,24 @@ class PlayerActivity : ComponentActivity() {
             }
             MenuKind.Episodes -> episodes.getOrNull(menuIndex)?.let {
                 if (it.guid != item.guid) {
-                    menu = null
+                    panelFocused = false
                     playEpisode(it)
                     return
                 }
             }
             MenuKind.Speed -> SPEEDS.getOrNull(menuIndex)?.let { applySpeed(it) }
             MenuKind.Quality -> qualities.getOrNull(menuIndex)?.let { submitQuality(it) }
-            MenuKind.Aspect -> ASPECTS.getOrNull(menuIndex)?.let { setAspect(it) }
-            // The switch stays open, like the danmaku rows: the check moves where the viewer can
-            // see it, and the next episode follows it.
-            MenuKind.Skip -> {
-                PlayerPrefs.setSkipMarks(this, menuIndex == 0)
+            // The ratio list is a page of the Settings tab: choosing one lands back on its row.
+            MenuKind.Aspect -> {
+                ASPECTS.getOrNull(menuIndex)?.let { setAspect(it) }
+                tab = MenuKind.Settings
+                menuIndex = SettingsRow.Aspect.ordinal
                 wake()
+                return
+            }
+            // The settings rows that change in place: the check moves and the tab stays open.
+            MenuKind.Settings -> {
+                chooseSettingsRow(SettingsRow.entries.getOrNull(menuIndex) ?: return)
                 return
             }
             // The danmaku panel's own rows change a setting and leave the panel open: a viewer
@@ -1060,7 +1065,7 @@ class PlayerActivity : ComponentActivity() {
                 return
             }
         }
-        menu = null
+        panelFocused = false
         wake()
     }
 
@@ -1080,7 +1085,8 @@ class PlayerActivity : ComponentActivity() {
 
     /** Opens a value page of the danmaku panel on the choice nearest what is set now. */
     private fun openDanmakuPage(kind: MenuKind) {
-        menu = kind
+        tab = kind
+        panelFocused = true
         menuIndex = when (kind) {
             MenuKind.DanmakuArea -> nearestIndex(DANMAKU_AREAS, DanmuPrefs.area)
             MenuKind.DanmakuSize -> nearestIndex(DANMAKU_SIZES, DanmuPrefs.size)
@@ -1107,6 +1113,38 @@ class PlayerActivity : ComponentActivity() {
             DanmakuRow.Opacity -> settingValue(name, getString(R.string.danmu_area_value, opacityPercent()))
             DanmakuRow.Speed -> settingValue(name, speedLabel(DanmuPrefs.speedMul))
         }
+    }
+
+    /** A row of the Settings tab: the two switches change in place, the others open their list. */
+    private fun chooseSettingsRow(row: SettingsRow) {
+        when (row) {
+            SettingsRow.Autoplay -> PlayerPrefs.setAutoplay(this, !PlayerPrefs.autoplay(this))
+            SettingsRow.SkipMarks -> PlayerPrefs.setSkipMarks(this, !PlayerPrefs.skipMarks(this))
+            SettingsRow.Aspect -> openSettingsPage()
+            // The decoder is the player's own: the software retry already builds that player, so the
+            // switch is that retry in either direction, from the position the viewer is at.
+            SettingsRow.Decoder -> {
+                softwareOnly = !softwareOnly
+                restart(0L, getString(if (softwareOnly) R.string.player_decoder_sw else R.string.player_decoder_hw))
+            }
+            SettingsRow.Info -> Unit
+        }
+        wake()
+    }
+
+    private fun openSettingsPage() {
+        tab = MenuKind.Aspect
+        panelFocused = true
+        menuIndex = ASPECTS.indexOf(aspectMode).coerceAtLeast(0)
+    }
+
+    /** A row of the Settings tab: the switch's state, or the value the sub-list holds now. */
+    private fun settingsRowLabel(row: SettingsRow): String = when (row) {
+        SettingsRow.Autoplay -> getString(if (PlayerPrefs.autoplay(this)) R.string.player_on else R.string.player_off)
+        SettingsRow.SkipMarks -> getString(if (PlayerPrefs.skipMarks(this)) R.string.player_on else R.string.player_off)
+        SettingsRow.Aspect -> getString(aspectLabel(aspectMode))
+        SettingsRow.Decoder -> getString(if (softwareOnly) R.string.player_decoder_sw else R.string.player_decoder_hw)
+        SettingsRow.Info -> currentResolution
     }
 
     private fun settingValue(name: String, value: String): String =
@@ -1162,7 +1200,7 @@ class PlayerActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            DiagLog.i("fnos key $code bar=$controlsVisible focus=$barFocus menu=$menu position=${player?.currentPosition}")
+            DiagLog.i("fnos key $code bar=$controlsVisible tab=$tab panel=$panelFocused position=${player?.currentPosition}")
         }
         // Volume and mute belong to the TV: the system handles them, and they never wake the bar.
         if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN ||
@@ -1258,11 +1296,15 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    /** The bar's keys: D-pad moves the focus, OK chooses, and Back closes a panel or the bar. */
+    /**
+     * The controls' keys. With the keys in the tab row: left and right change the tab (its content
+     * is already under them, as the fnOS player shows it), Down or OK steps into the rows, and Up or
+     * Menu puts the controls away. With the keys in the rows: up and down move, OK chooses, Back
+     * goes back up to the tabs.
+     */
     private fun navigate(code: Int) {
-        val open = menu
-        if (open != null) {
-            val size = panelFor(open).entries.size
+        if (panelFocused) {
+            val size = panelFor(tab).entries.size
             when (code) {
                 KeyEvent.KEYCODE_DPAD_UP -> stepMenu(-1, size)
                 KeyEvent.KEYCODE_DPAD_DOWN -> stepMenu(1, size)
@@ -1271,14 +1313,13 @@ class PlayerActivity : ComponentActivity() {
             }
             return
         }
-        val bar = playerBar(episodes.isNotEmpty())
         when (code) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> stepBar(bar, -1)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> stepBar(bar, 1)
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_DPAD_LEFT -> stepTab(-1)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> stepTab(1)
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER,
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> openPanel()
-            // Down and Menu both put the bar away, as the fnOS player's Menu does.
-            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> {
+            // Up and Menu both put the controls away, as the fnOS player's Menu does.
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_MENU -> {
                 controlsVisible = false
                 hideJob?.cancel()
                 notice = null
@@ -1287,13 +1328,14 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun stepBar(bar: List<MenuKind>, delta: Int) {
-        val at = bar.indexOf(barFocus).coerceAtLeast(0)
-        val next = (at + delta).coerceIn(0, (bar.size - 1).coerceAtLeast(0))
-        if (next == at) Sounds.limit() else {
-            barFocus = bar[next]
-            Sounds.focusMoved()
-        }
+    /** Left and right along the tab row, wrapping at both ends as the fnOS player's tabs do. */
+    private fun stepTab(delta: Int) {
+        val bar = playerBar(episodes.isNotEmpty())
+        val at = bar.indexOf(tab).coerceAtLeast(0)
+        val next = (at + delta).mod(bar.size)
+        tab = bar[next]
+        menuIndex = 0
+        Sounds.focusMoved()
         wake()
     }
 
@@ -1307,13 +1349,22 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun onBack() {
-        val open = menu
-        if (open != null) {
-            // Back from one of the danmaku settings pages lands on the row that opened it, so a
-            // second press closes the panel and a third puts the bar away.
-            val row = danmakuRowOf(open)
-            menu = if (row != null) MenuKind.Danmaku else null
-            menuIndex = row?.ordinal ?: 0
+        if (panelFocused) {
+            // Back from a value page lands on the row that opened it; from a tab's rows it goes back
+            // up to the tabs, and only then does Back put the controls away.
+            val danmakuRow = danmakuRowOf(tab)
+            val settingsRow = settingsRowOf(tab)
+            when {
+                danmakuRow != null -> {
+                    tab = MenuKind.Danmaku
+                    menuIndex = danmakuRow.ordinal
+                }
+                settingsRow != null -> {
+                    tab = MenuKind.Settings
+                    menuIndex = settingsRow.ordinal
+                }
+                else -> panelFocused = false
+            }
             Sounds.select()
             wake()
             return
@@ -1371,7 +1422,7 @@ class PlayerActivity : ComponentActivity() {
     private fun scheduleHide() {
         hideJob?.cancel()
         // A menu on screen is a screen the viewer is reading: it stays until Back.
-        if (!controlsVisible || !playing || menu != null || switching) return
+        if (!controlsVisible || !playing || panelFocused || switching) return
         hideJob = lifecycleScope.launch {
             delay(BAR_MS)
             controlsVisible = false
@@ -1424,10 +1475,11 @@ class PlayerActivity : ComponentActivity() {
                 failure = message,
                 canRetry = canRetry,
                 status = status,
-                bar = playerBar(episodes.isNotEmpty()),
-                barFocus = barFocus,
-                panel = menu?.let { panelFor(it) },
+                tab = tab,
+                panelFocused = panelFocused,
+                panel = panelFor(tab),
                 menuIndex = menuIndex,
+                paused = !playing,
                 seekHint = seekHint,
             )
             StatusLayer(ui)

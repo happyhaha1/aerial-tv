@@ -273,6 +273,12 @@
     <string name="player_skip">Skip intro</string>
     <string name="player_skip_none">No marks set in the fnOS app</string>
     <string name="player_skipped_opening">Skipped the opening</string>
+    <string name="player_settings">Settings</string>
+    <string name="player_autoplay">Autoplay next</string>
+    <string name="player_decoder_mode">Decoder</string>
+    <string name="player_decoder_hw">Hardware</string>
+    <string name="player_decoder_sw">Software</string>
+    <string name="player_info">Playback info</string>
     <string name="player_on">On</string>
     <string name="player_off">Off</string>
     <string name="player_current">Current</string>

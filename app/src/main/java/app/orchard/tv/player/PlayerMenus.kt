@@ -11,14 +11,17 @@ import kotlin.math.roundToInt
  * never drawn as a button: the bar's own list is [playerBar].
  */
 enum class MenuKind(@StringRes val label: Int, val onBar: Boolean = true) {
-    Audio(R.string.player_audio),
-    Subtitles(R.string.player_subtitles),
+    // In the fnOS player's own order, left to right: the tabs across the top of its panel.
     Episodes(R.string.player_episodes),
-    Skip(R.string.player_skip),
-    Speed(R.string.player_speed),
     Quality(R.string.player_quality),
-    Aspect(R.string.player_aspect),
+    Subtitles(R.string.player_subtitles),
+    Audio(R.string.player_audio),
+    Speed(R.string.player_speed),
+    Settings(R.string.player_settings),
+    // The one tab the fnOS player does not have: the danmaku layer's own settings.
     Danmaku(R.string.player_danmaku),
+    // A page of the Settings tab, never a tab of its own.
+    Aspect(R.string.player_aspect, onBar = false),
     DanmakuArea(R.string.danmu_area, onBar = false),
     DanmakuSize(R.string.danmu_size, onBar = false),
     DanmakuOpacity(R.string.danmu_opacity, onBar = false),
@@ -53,12 +56,37 @@ enum class DanmakuRow(@StringRes val label: Int) {
         }
 }
 
+/**
+ * The rows of the Settings tab, in the fnOS player's order. A row either changes a setting in place
+ * (the two switches) or opens the sub-list its [page] names.
+ */
+enum class SettingsRow(@StringRes val label: Int) {
+    Autoplay(R.string.player_autoplay),
+    SkipMarks(R.string.player_skip),
+    Aspect(R.string.player_aspect),
+    Decoder(R.string.player_decoder_mode),
+    Info(R.string.player_info),
+    ;
+
+    val page: MenuKind?
+        get() = if (this == Aspect) MenuKind.Aspect else null
+}
+
+/** The settings row that opens [kind], or null when [kind] is not one of its pages. */
+fun settingsRowOf(kind: MenuKind): SettingsRow? = SettingsRow.entries.firstOrNull { it.page == kind }
+
 /** The row of the danmaku panel that opens [kind], or null when [kind] is not one of its pages. */
 fun danmakuRowOf(kind: MenuKind): DanmakuRow? = DanmakuRow.entries.firstOrNull { it.page == kind }
 
 /** One row of an open panel. [current] marks what is playing now, [enabled] what can be chosen. */
 @Immutable
-data class MenuEntry(val label: String, val current: Boolean = false, val enabled: Boolean = true)
+data class MenuEntry(
+    val label: String,
+    val current: Boolean = false,
+    val enabled: Boolean = true,
+    /** What the row is set to, drawn at its right end: "开", a codec, a ratio. */
+    val value: String? = null,
+)
 
 /** An open panel: the rows, and [note] — the server's own words when a choice is unavailable. */
 @Immutable

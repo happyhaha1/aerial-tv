@@ -14,6 +14,7 @@ object PlayerPrefs {
     private const val KEY_SPEED = "speed"
     private const val KEY_ASPECT = "aspect"
     private const val KEY_SKIP = "skip_marks"
+    private const val KEY_AUTOPLAY = "autoplay"
 
     /** Kinds of track choice; the key prefixes of one title's remembered languages. */
     const val AUDIO = "audio"
@@ -56,6 +57,13 @@ object PlayerPrefs {
 
     fun setSkipMarks(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_SKIP, on).apply()
+    }
+
+    /** Whether an episode the NAS lists a next one for goes on by itself. On until turned off. */
+    fun autoplay(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTOPLAY, true)
+
+    fun setAutoplay(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AUTOPLAY, on).apply()
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
