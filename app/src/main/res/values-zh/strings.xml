@@ -269,6 +269,9 @@
     <string name="player_quality">画质</string>
     <string name="player_aspect">画面</string>
     <string name="player_danmaku">弹幕</string>
+    <string name="player_skip">跳过片头</string>
+    <string name="player_skip_none">飞牛里没有设置片头片尾</string>
+    <string name="player_skipped_opening">已跳过片头</string>
     <string name="player_on">开</string>
     <string name="player_off">关</string>
     <string name="player_current">当前</string>

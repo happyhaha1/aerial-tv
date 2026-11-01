@@ -57,6 +57,14 @@ data class FnosPlayInfo(
     val audioGuids: List<String>,
     /** Chosen subtitle track guid, or null for none; `_no_display_` as the API uses for none. */
     val subtitleGuid: String?,
+    /**
+     * Seconds the owner marked as the opening to skip, 0 when none: `play_config.skip_opening`,
+     * the same value the fnOS app skips with. It is set per season, so every episode of that
+     * season carries the same number.
+     */
+    val skipOpeningSec: Long = 0,
+    /** Seconds at the end marked as the credits to skip, 0 when none: `play_config.skip_ending`. */
+    val skipEndingSec: Long = 0,
 )
 
 /** One transcoding choice of a film: the player picks by [resolution]. */

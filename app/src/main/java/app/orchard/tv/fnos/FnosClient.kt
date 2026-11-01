@@ -114,6 +114,8 @@ class FnosClient(val baseUrl: String, token: String?, private val user: String? 
         val item = data.optJSONObject("item") ?: JSONObject()
         val media = item.optJSONObject("media_stream")
         val subtitle = data.optString("subtitle_guid").ifEmpty { item.optString("subtitle_guid") }
+        // The owner's own marks, set in the fnOS app: seconds of opening and of credits to skip.
+        val marks = data.optJSONObject("play_config")
         return FnosPlayInfo(
             itemGuid = data.optString("guid").ifEmpty { itemGuid },
             mediaGuid = data.optString("media_guid"),
@@ -129,6 +131,8 @@ class FnosClient(val baseUrl: String, token: String?, private val user: String? 
             resolutions = strings(media?.optJSONArray("resolutions")),
             audioGuids = strings(media?.optJSONArray("audio_type")),
             subtitleGuid = subtitle.takeIf { it.isNotEmpty() && it != NO_SUBTITLE },
+            skipOpeningSec = marks?.optLong("skip_opening")?.coerceAtLeast(0) ?: 0,
+            skipEndingSec = marks?.optLong("skip_ending")?.coerceAtLeast(0) ?: 0,
         )
     }
 

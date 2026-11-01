@@ -306,3 +306,17 @@ comment 18222 条，条目形如 `{"p":"0.00,1,16777215,[youku]","m":"…"}`。
 飞牛影视和弹幕服务是局域网 HTTP 设备，地址由户主在手机页填，列不进 `network_security_config.xml` 的域名表。Android 9（SDK 28）起系统会拒绝这类请求，报 `CLEARTEXT communication to <NAS> not permitted by network security policy`，首页续播变成 0 条、`problem=Unreachable`；Android 8 及以下不校验，所以极米上同一份 APK 是好的，容易误判。
 
 本 fork 因此加了 `base-config cleartextTrafficPermitted="true"`（2026-10-28，小米 MFTP0 上实测：修复前 0 条，修复后 101 条续播）。含义是允许 http:// 请求，HTTPS 仍按系统证书链校验；代价是 App 内任何地址都能走明文，只在本 fork 接受。
+
+## 14. 自动连播与跳过片头片尾（2026-11-01）
+
+**连播**：`Episodes.next`（`player/Episodes.kt`）在 `STATE_ENDED` 里接下一集，从 354e94e 起就有，不是新功能。小米 MFTP0（Android 9，1.76）实测三连：S1E22 播完 → `fnos next episode … S1E23` → S1E23 播完 → `… S1E24`，每次新集从服务端断点或 0 开始。判断「有没有下一集」靠 `parent_guid`（季）拉到的整季列表；`parent_guid` 为空、列表失败、或当前集不在列表里就停在结束（电影本来如此）。日志里 `fnos episode list failed` 是这条链断掉的唯一证据。
+
+**跳过片头片尾**：飞牛的标记在 `play/info` 的 `play_config` 里，按季存，单位秒：`{"guid":"<季>","skip_opening":99,"skip_ending":0}`（《嫁金钗》实测）。`FnosPlayInfo.skipOpeningSec` / `skipEndingSec` 解析这两个值（0 = 没设）。播放器：
+
+- 开播时（每次 `STATE_READY` 的第一帧、每集只一次）如果断点还在片头标记之内，`seekTo(skip_opening)` 并提示「已跳过片头」；观众自己倒回去不会被再弹回去。
+- 位置 tick（500 ms，`skipEndingMs > 0` 时即使控制栏收起也读）走到 `duration - skip_ending` 就当本集结束：回写进度、接下一集或收尾。
+- 控制栏新增「跳过片头」一格，只有开/关两项；季里没有标记时显示「飞牛里没有设置片头片尾」。开关存在 `player` 偏好的 `skip_marks`，默认开（有标记的季就是户主自己要跳的），关掉后标记不再生效。
+
+MFTP0 实测：E24 从 0 开播 → `fnos skipped opening to 99000`、`READY at 99000`。`skip_ending` 这条分支只在代码里走过：户主的季是 `skip_ending: 0`，没有真数据可验；要验得先在飞牛里给某季设片尾。
+
+**顺带**：覆盖安装后这台的守护有两次没绑上（`enabled_accessibility_services` 里还在，`dumpsys accessibility` 没有 Aerial），`am force-stop` + `am start` 有时无效，`adb reboot` 一定恢复；`settings put secure accessibility_enabled 0/1` 试过没用。

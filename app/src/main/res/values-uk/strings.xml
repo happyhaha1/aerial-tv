@@ -262,6 +262,9 @@
     <string name="player_quality">Якість</string>
     <string name="player_aspect">Кадр</string>
     <string name="player_danmaku">Данмаку</string>
+    <string name="player_skip">Пропуск заставки</string>
+    <string name="player_skip_none">У застосунку fnOS немає позначок</string>
+    <string name="player_skipped_opening">Заставку пропущено</string>
     <string name="player_on">Увімк.</string>
     <string name="player_off">Вимк.</string>
     <string name="player_current">Поточна</string>

@@ -14,6 +14,7 @@ enum class MenuKind(@StringRes val label: Int, val onBar: Boolean = true) {
     Audio(R.string.player_audio),
     Subtitles(R.string.player_subtitles),
     Episodes(R.string.player_episodes),
+    Skip(R.string.player_skip),
     Speed(R.string.player_speed),
     Quality(R.string.player_quality),
     Aspect(R.string.player_aspect),

@@ -127,6 +127,11 @@ class PlayerActivity : ComponentActivity() {
     private var resolved = false
     private var ready = false
     private var userSeeked = false
+    /** The owner's marks for this season, in ms, and whether this episode has used them yet. */
+    private var skipOpeningMs = 0L
+    private var skipEndingMs = 0L
+    private var openingSkipped = false
+    private var endingReached = false
     private var shouldPlay = true
     private var resumed = false
     private var rendered = false
@@ -247,9 +252,11 @@ class PlayerActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             while (true) {
-                // Position is sampled for the visible controls and for the danmaku clock; it never
-                // drives video rendering. While nothing on screen needs it, nothing is read.
-                if (foreground && (controlsVisible || danmuOn())) updatePosition()
+                // Position is sampled for the visible controls, the danmaku clock and the credits
+                // the owner marked; it never drives video rendering. While nothing needs it,
+                // nothing is read.
+                if (foreground && (controlsVisible || danmuOn() || skipEndingMs > 0)) updatePosition()
+                if (foreground && playing) checkMarkedEnding()
                 delay(if (danmuOn() && playing) DANMAKU_TICK_MS else TICK_MS)
             }
         }
@@ -319,6 +326,10 @@ class PlayerActivity : ComponentActivity() {
                     if (info.tvTitle.isNotBlank()) {
                         item = item.copy(tvTitle = info.tvTitle, season = info.season, episode = info.episode)
                     }
+                    skipOpeningMs = info.skipOpeningSec * 1000
+                    skipEndingMs = info.skipEndingSec * 1000
+                    openingSkipped = false
+                    endingReached = false
                     resolved = true
                 }
                 if (foreground) startPlayer(fresh = true)
@@ -394,6 +405,7 @@ class PlayerActivity : ComponentActivity() {
                             p.playWhenReady = shouldPlay && resumed
                             upNext = null
                             startRecording()
+                            skipMarkedOpening(p)
                         }
                         applyPreferredTracks()
                         if (stream == null) loadStream()
@@ -742,6 +754,40 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    // --- The owner's skip marks ----------------------------------------------------------------
+
+    /**
+     * Past the opening the owner marked in the fnOS app, if playback starts inside it. The marks are
+     * per season, in seconds; the setting in the player's menu decides whether they are used. Once
+     * per episode, so a viewer who seeks back into the opening stays there.
+     */
+    private fun skipMarkedOpening(p: ExoPlayer) {
+        if (openingSkipped) return
+        openingSkipped = true
+        if (skipOpeningMs <= 0 || !PlayerPrefs.skipMarks(this)) return
+        if (p.currentPosition >= skipOpeningMs) return
+        p.seekTo(skipOpeningMs)
+        notice = getString(R.string.player_skipped_opening)
+        DiagLog.i("fnos skipped opening to $skipOpeningMs")
+    }
+
+    /**
+     * The credits the owner marked: the episode ends [skipEndingMs] before its file does, so the
+     * chain moves on (or the player finishes) from there. Checked on the position tick.
+     */
+    private fun checkMarkedEnding() {
+        val p = player ?: return
+        if (endingReached || skipEndingMs <= 0 || !PlayerPrefs.skipMarks(this)) return
+        val duration = p.duration
+        if (duration <= 0 || duration - skipEndingMs <= 0) return
+        if (p.currentPosition < duration - skipEndingMs) return
+        endingReached = true
+        DiagLog.i("fnos reached the marked credits at ${p.currentPosition} of $duration")
+        savePosition()
+        val next = Episodes.next(episodes, item)
+        if (next != null) playEpisode(next) else finish()
+    }
+
     /** Switches to [episode] of the same show, carrying the position it was left at. */
     private fun playEpisode(episode: FnosPlayItem) {
         savePosition()
@@ -865,6 +911,21 @@ class PlayerActivity : ComponentActivity() {
                 .ifEmpty { listOf(MenuEntry(getString(R.string.player_empty_episodes), enabled = false)) },
         )
 
+        // The owner marks the opening and the credits in the fnOS app; this only decides whether
+        // Aerial follows them. Nothing to choose when the season carries no marks.
+        MenuKind.Skip -> PanelMenu(
+            R.string.player_skip,
+            if (skipOpeningMs <= 0 && skipEndingMs <= 0) {
+                listOf(MenuEntry(getString(R.string.player_skip_none), enabled = false))
+            } else {
+                val on = PlayerPrefs.skipMarks(this)
+                listOf(
+                    MenuEntry(getString(R.string.player_on), current = on),
+                    MenuEntry(getString(R.string.player_off), current = !on),
+                )
+            },
+        )
+
         MenuKind.Speed -> PanelMenu(
             R.string.player_speed,
             SPEEDS.map { MenuEntry(speedLabel(it), current = it == speed) },
@@ -964,6 +1025,13 @@ class PlayerActivity : ComponentActivity() {
             MenuKind.Speed -> SPEEDS.getOrNull(menuIndex)?.let { applySpeed(it) }
             MenuKind.Quality -> qualities.getOrNull(menuIndex)?.let { submitQuality(it) }
             MenuKind.Aspect -> ASPECTS.getOrNull(menuIndex)?.let { setAspect(it) }
+            // The switch stays open, like the danmaku rows: the check moves where the viewer can
+            // see it, and the next episode follows it.
+            MenuKind.Skip -> {
+                PlayerPrefs.setSkipMarks(this, menuIndex == 0)
+                wake()
+                return
+            }
             // The danmaku panel's own rows change a setting and leave the panel open: a viewer
             // tuning the layer sees the picture behind it change without reopening the panel.
             MenuKind.Danmaku -> {

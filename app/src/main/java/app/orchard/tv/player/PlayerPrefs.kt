@@ -13,6 +13,7 @@ object PlayerPrefs {
     private const val FILE = "player"
     private const val KEY_SPEED = "speed"
     private const val KEY_ASPECT = "aspect"
+    private const val KEY_SKIP = "skip_marks"
 
     /** Kinds of track choice; the key prefixes of one title's remembered languages. */
     const val AUDIO = "audio"
@@ -44,6 +45,17 @@ object PlayerPrefs {
 
     fun setAspect(context: Context, mode: AspectMode) {
         prefs(context).edit().putString(KEY_ASPECT, mode.name).apply()
+    }
+
+    /**
+     * Whether the marks the owner set in the fnOS app are skipped by themselves: the opening when
+     * playback starts before its end, the credits as the episode reaches them. On until turned off,
+     * since a season that carries marks is one whose owner asked for them.
+     */
+    fun skipMarks(context: Context): Boolean = prefs(context).getBoolean(KEY_SKIP, true)
+
+    fun setSkipMarks(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SKIP, on).apply()
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
