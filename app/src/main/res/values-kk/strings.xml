@@ -271,6 +271,13 @@
     <string name="player_decoder_hw">Аппараттық</string>
     <string name="player_decoder_sw">Бағдарламалық</string>
     <string name="player_info">Файл туралы</string>
+    <string name="player_subtitle_pick">Субтитрлер</string>
+    <string name="player_subtitle_add">Субтитр қосу</string>
+    <string name="player_subtitle_adjust">Субтитрді реттеу</string>
+    <string name="player_subtitle_on_nas">fnOS қолданбасында реттеледі</string>
+    <string name="player_settings_play">Автоойнату / кіріспе</string>
+    <string name="player_lead_time">Кіріспе ұзақтығы</string>
+    <string name="player_duration">Ұзақтығы</string>
     <string name="player_on">Қосулы</string>
     <string name="player_off">Өшірулі</string>
     <string name="player_current">Ағымдағы</string>

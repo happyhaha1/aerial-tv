@@ -278,6 +278,13 @@
     <string name="player_decoder_hw">硬件解码</string>
     <string name="player_decoder_sw">软件解码</string>
     <string name="player_info">播放信息</string>
+    <string name="player_subtitle_pick">选择字幕</string>
+    <string name="player_subtitle_add">添加字幕</string>
+    <string name="player_subtitle_adjust">调整字幕</string>
+    <string name="player_subtitle_on_nas">在飞牛里设置</string>
+    <string name="player_settings_play">连播/片头片尾</string>
+    <string name="player_lead_time">片头时长</string>
+    <string name="player_duration">时长</string>
     <string name="player_on">开</string>
     <string name="player_off">关</string>
     <string name="player_current">当前</string>

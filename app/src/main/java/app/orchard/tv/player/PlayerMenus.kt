@@ -88,9 +88,22 @@ data class MenuEntry(
     val value: String? = null,
 )
 
-/** An open panel: the rows, and [note] — the server's own words when a choice is unavailable. */
+/**
+ * An open panel. Most tabs are one list of [entries]; the fnOS player draws 字幕 and 设置 as two
+ * columns, a [Section] per tile on the left and that tile's rows on the right, which is what
+ * [sections] carries.
+ */
 @Immutable
-data class PanelMenu(@StringRes val title: Int, val entries: List<MenuEntry>, val note: String? = null)
+data class PanelMenu(
+    @StringRes val title: Int,
+    val entries: List<MenuEntry> = emptyList(),
+    val note: String? = null,
+    val sections: List<Section> = emptyList(),
+)
+
+/** One tile of a two-column panel and the rows it opens. */
+@Immutable
+data class Section(val label: String, val entries: List<MenuEntry>, val enabled: Boolean = true)
 
 /** The playback speeds the menu offers. */
 val SPEEDS: List<Float> = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)

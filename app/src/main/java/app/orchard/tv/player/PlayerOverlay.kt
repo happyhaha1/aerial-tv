@@ -88,6 +88,9 @@ data class PlayerOverlayState(
     /** The tab's rows; never null while the controls are up. */
     val panel: PanelMenu,
     val menuIndex: Int,
+    /** Which tile of a two-column panel is open, and whether the keys are on the tiles or its rows. */
+    val sectionFocus: Int = 0,
+    val onSections: Boolean = true,
     /** The picture is paused, so the circle in the tab row shows a play triangle. */
     val paused: Boolean = false,
     /** The plate the picture shows while the arrow keys are tapped: "▶ 30 s". Null when not seeking. */
@@ -204,7 +207,7 @@ fun StatusLayer(state: PlayerOverlayState) {
 fun ControlBar(state: PlayerOverlayState, onSeek: (Float) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
-            Panel(state.panel, state.menuIndex, state.panelFocused)
+            Panel(state.panel, state.menuIndex, state.panelFocused, state.sectionFocus, state.onSections)
             TabRow(state.tab, state.panelFocused, paused = state.paused)
             Progress(state, onSeek)
         }
@@ -224,6 +227,8 @@ fun ControlBar(state: PlayerOverlayState, onSeek: (Float) -> Unit) {
  */
 @Composable
 private fun TabRow(tab: MenuKind, panelFocused: Boolean, paused: Boolean) {
+    // The official style (PlayControlTextStyle, halved): 32dp tall, at least 180dp wide, 44dp of
+    // padding each side, bold 32dp text, and 32dp between items, from 36dp off the left edge.
     BoxWithConstraints(Modifier.fillMaxWidth().height(56.dp)) {
         var tabsEnd by remember { mutableStateOf(0.dp) }
         val localDensity = LocalDensity.current
@@ -232,29 +237,36 @@ private fun TabRow(tab: MenuKind, panelFocused: Boolean, paused: Boolean) {
                 .align(Alignment.CenterStart)
                 .padding(start = 18.dp)
                 .onSizeChanged { tabsEnd = with(localDensity) { it.width.toDp() } },
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MenuKind.entries.filter { it.onBar }.forEach { kind ->
                 val focused = kind == tab && !panelFocused
                 Box(
                     Modifier
-                        .background(if (focused) Color.White else Color.Transparent, RoundedCornerShape(16.dp))
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                        .widthIn(min = 90.dp)
+                        .height(32.dp)
+                        .background(if (focused) Color.White else Color.Transparent, RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center,
                 ) {
                     BasicText(
                         stringResource(kind.label),
-                        style = Type.Headline.copy(color = if (focused) Color.Black else Color.White),
+                        style = Type.Headline.copy(
+                            color = if (focused) Color.Black else Color.White,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        ),
                     )
                 }
             }
         }
-        val roomy = tabsEnd + 18.dp + 56.dp < maxWidth / 2 + 28.dp
+        // The circle keeps the middle of the screen unless the tabs run into it; the official row
+        // (six tabs at 1920) does reach the middle, and its circle sits over the row.
+        val roomy = tabsEnd + 18.dp + 72.dp < maxWidth / 2 + 36.dp
         PlayCircle(
             paused,
             Modifier
                 .align(Alignment.CenterStart)
-                .offset(x = if (roomy) (maxWidth / 2 - 28.dp) else tabsEnd + 18.dp + 12.dp),
+                .offset(x = if (roomy) (maxWidth / 2 - 36.dp) else tabsEnd + 18.dp + 12.dp),
         )
     }
 }
@@ -308,49 +320,103 @@ private fun Progress(state: PlayerOverlayState, onSeek: (Float) -> Unit) {
     }
 }
 
-/** The open tab's rows on the 50% black plate, as the fnOS player draws them. */
+/**
+ * The open tab on the 50% black plate. Rows are the official 92dp tall with 24dp of padding inside
+ * a 1150dp list, at 1920: halved, 46dp rows, 12dp padding, 575dp wide. The tabs the fnOS player
+ * splits in two (字幕, 设置) draw a 200dp column of tiles on the left — its 400x80dp tiles with 8dp
+ * between them, halved — and the open tile's rows on the right.
+ */
 @Composable
-private fun Panel(menu: PanelMenu, focused: Int, focusedHere: Boolean) {
+private fun Panel(
+    menu: PanelMenu,
+    focused: Int,
+    focusedHere: Boolean,
+    sectionFocus: Int,
+    onSections: Boolean,
+) {
     Column(
         Modifier.fillMaxWidth()
             .background(Color.Black.copy(alpha = 0.5f))
-            .padding(horizontal = 40.dp, vertical = 16.dp),
+            .padding(horizontal = 40.dp, vertical = 20.dp),
     ) {
         menu.note?.let {
             BasicText(
                 it, style = Type.Caption.copy(color = Palette.Orange),
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
-        panelWindow(menu.entries.size, focused).forEach { index ->
-            val entry = menu.entries[index]
-            val on = focusedHere && index == focused
-            Row(
-                Modifier
-                    .width(640.dp)
-                    .height(40.dp)
-                    .background(if (on) Color.White else Color.Transparent, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(
-                    if (entry.current) "✓" else "",
-                    style = Type.Body.copy(color = if (on) Color.Black else Color.White),
-                    modifier = Modifier.width(22.dp),
-                )
-                BasicText(
-                    entry.label,
-                    style = Type.Body.copy(color = entryColor(entry, on)),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                entry.value?.let {
-                    BasicText(
-                        it,
-                        style = Type.Caption.copy(color = if (on) Color.Black.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.6f)),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+        if (menu.sections.isEmpty()) {
+            Rows(menu.entries, focused, focusedHere)
+        } else {
+            Row {
+                Column(Modifier.width(200.dp)) {
+                    menu.sections.forEachIndexed { index, section ->
+                        val on = onSections && index == sectionFocus
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(40.dp)
+                                .padding(bottom = 4.dp)
+                                .background(if (on) Color.White else Color.Transparent, RoundedCornerShape(9.dp))
+                                .padding(horizontal = 18.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            BasicText(
+                                section.label,
+                                style = Type.Body.copy(
+                                    color = when {
+                                        on -> Color.Black
+                                        !section.enabled -> Palette.TertiaryLabel
+                                        else -> Color.White
+                                    },
+                                ),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
+                Spacer(Modifier.width(20.dp))
+                Column {
+                    Rows(menu.sections.getOrNull(sectionFocus)?.entries.orEmpty(), focused, focusedHere && !onSections)
+                }
+            }
+        }
+    }
+}
+
+/** One column of rows: the check for what is playing, the label, and the value at the right end. */
+@Composable
+private fun Rows(entries: List<MenuEntry>, focused: Int, focusedHere: Boolean) {
+    panelWindow(entries.size, focused).forEach { index ->
+        val entry = entries[index]
+        val on = focusedHere && index == focused
+        Row(
+            Modifier
+                .width(575.dp)
+                .height(46.dp)
+                .background(if (on) Color.White else Color.Transparent, RoundedCornerShape(9.dp))
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                if (entry.current) "✓" else "",
+                style = Type.Body.copy(color = if (on) Color.Black else Color.White),
+                modifier = Modifier.width(20.dp),
+            )
+            BasicText(
+                entry.label,
+                style = Type.Body.copy(color = entryColor(entry, on)),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            entry.value?.let {
+                BasicText(
+                    it,
+                    style = Type.Caption.copy(
+                        color = if (on) Color.Black.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.55f),
+                    ),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

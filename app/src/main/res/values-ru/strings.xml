@@ -271,6 +271,13 @@
     <string name="player_decoder_hw">Аппаратный</string>
     <string name="player_decoder_sw">Программный</string>
     <string name="player_info">О файле</string>
+    <string name="player_subtitle_pick">Субтитры</string>
+    <string name="player_subtitle_add">Добавить субтитры</string>
+    <string name="player_subtitle_adjust">Настроить субтитры</string>
+    <string name="player_subtitle_on_nas">Настраивается в приложении fnOS</string>
+    <string name="player_settings_play">Автовоспр. / заставка</string>
+    <string name="player_lead_time">Длина заставки</string>
+    <string name="player_duration">Длительность</string>
     <string name="player_on">Вкл.</string>
     <string name="player_off">Выкл.</string>
     <string name="player_current">Текущая</string>

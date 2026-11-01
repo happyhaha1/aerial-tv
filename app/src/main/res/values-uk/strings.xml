@@ -271,6 +271,13 @@
     <string name="player_decoder_hw">Апаратний</string>
     <string name="player_decoder_sw">Програмний</string>
     <string name="player_info">Про файл</string>
+    <string name="player_subtitle_pick">Субтитри</string>
+    <string name="player_subtitle_add">Додати субтитри</string>
+    <string name="player_subtitle_adjust">Налаштувати субтитри</string>
+    <string name="player_subtitle_on_nas">Налаштовується у застосунку fnOS</string>
+    <string name="player_settings_play">Автовідтв. / заставка</string>
+    <string name="player_lead_time">Довжина заставки</string>
+    <string name="player_duration">Тривалість</string>
     <string name="player_on">Увімк.</string>
     <string name="player_off">Вимк.</string>
     <string name="player_current">Поточна</string>

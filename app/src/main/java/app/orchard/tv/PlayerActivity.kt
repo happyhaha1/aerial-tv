@@ -82,6 +82,7 @@ import app.orchard.tv.player.PlayerPhase
 import app.orchard.tv.player.PlayerPrefs
 import app.orchard.tv.player.SPEEDS
 import app.orchard.tv.player.SettingsRow
+import app.orchard.tv.player.Section
 import app.orchard.tv.player.SeekPace
 import app.orchard.tv.player.SoftwareDecoders
 import app.orchard.tv.player.StatusLayer
@@ -192,6 +193,9 @@ class PlayerActivity : ComponentActivity() {
     /** The tab the panel shows, whether the keys are down in its rows, and the row they are on. */
     private var tab by mutableStateOf(MenuKind.Episodes)
     private var panelFocused by mutableStateOf(false)
+    /** Which tile of a two-column panel is open, and whether the keys are on the tiles or its rows. */
+    private var sectionFocus by mutableIntStateOf(0)
+    private var onSections by mutableStateOf(true)
     private var menuIndex by mutableIntStateOf(0)
 
     // Capture on the main thread, send in order, and drain the final snapshot after destruction.
@@ -895,17 +899,32 @@ class PlayerActivity : ComponentActivity() {
                 .ifEmpty { listOf(MenuEntry(getString(R.string.player_empty_audio), enabled = false)) },
         )
 
+        // 字幕 is two columns in the fnOS player: 选择字幕 / 添加字幕 / 调整字幕 on the left, the
+        // chosen page on the right. Aerial only lists and picks tracks; the two tasks are the NAS's.
         MenuKind.Subtitles -> PanelMenu(
             R.string.player_subtitles,
-            buildList {
-                val off = textOff()
-                add(MenuEntry(getString(R.string.player_off), current = off))
-                val entries = trackEntries(C.TRACK_TYPE_TEXT)
-                entries.forEach { add(MenuEntry(it.label, current = !off && it.group.isTrackSelected(it.index))) }
-                if (entries.isEmpty()) {
-                    add(MenuEntry(getString(R.string.player_empty_text), enabled = false))
-                }
-            },
+            sections = listOf(
+                Section(
+                    getString(R.string.player_subtitle_pick),
+                    buildList {
+                        val off = textOff()
+                        add(MenuEntry(getString(R.string.player_off), current = off))
+                        val tracks = trackEntries(C.TRACK_TYPE_TEXT)
+                        tracks.forEach { add(MenuEntry(it.label, current = !off && it.group.isTrackSelected(it.index))) }
+                        if (tracks.isEmpty()) add(MenuEntry(getString(R.string.player_empty_text), enabled = false))
+                    },
+                ),
+                Section(
+                    getString(R.string.player_subtitle_add),
+                    listOf(MenuEntry(getString(R.string.player_subtitle_on_nas), enabled = false)),
+                    enabled = false,
+                ),
+                Section(
+                    getString(R.string.player_subtitle_adjust),
+                    listOf(MenuEntry(getString(R.string.player_subtitle_on_nas), enabled = false)),
+                    enabled = false,
+                ),
+            ),
         )
 
         MenuKind.Episodes -> PanelMenu(
@@ -914,17 +933,49 @@ class PlayerActivity : ComponentActivity() {
                 .ifEmpty { listOf(MenuEntry(getString(R.string.player_empty_episodes), enabled = false)) },
         )
 
-        // The settings the fnOS player keeps in its own Settings tab: the two switches, the ratio
-        // list, the decoder and the file behind it.
+        // 设置 is two columns too: 连播/片头片尾, 画面比例, 播放信息, 解码方式 on the left, the open
+        // tile's rows on the right, as the fnOS player draws them.
         MenuKind.Settings -> PanelMenu(
             R.string.player_settings,
-            SettingsRow.entries.map { row ->
-                MenuEntry(
-                    label = getString(row.label),
-                    value = settingsRowLabel(row),
-                    enabled = row != SettingsRow.SkipMarks || skipOpeningMs > 0 || skipEndingMs > 0,
-                )
-            },
+            sections = listOf(
+                Section(
+                    getString(R.string.player_settings_play),
+                    listOf(
+                        MenuEntry(
+                            getString(R.string.player_autoplay),
+                            value = settingsRowLabel(SettingsRow.Autoplay),
+                        ),
+                        MenuEntry(
+                            getString(R.string.player_skip),
+                            value = settingsRowLabel(SettingsRow.SkipMarks),
+                            enabled = skipOpeningMs > 0 || skipEndingMs > 0,
+                        ),
+                        MenuEntry(
+                            getString(R.string.player_lead_time),
+                            value = skipOpeningMs.takeIf { it > 0 }?.let { formatClock(it) } ?: getString(R.string.player_off),
+                            enabled = false,
+                        ),
+                    ),
+                ),
+                Section(
+                    getString(R.string.player_aspect),
+                    ASPECTS.map { MenuEntry(getString(aspectLabel(it)), current = it == aspectMode) },
+                ),
+                Section(
+                    getString(R.string.player_info),
+                    listOf(
+                        MenuEntry(getString(R.string.player_quality), value = currentResolution, enabled = false),
+                        MenuEntry(getString(R.string.player_duration), value = formatClock(durationMs), enabled = false),
+                    ),
+                ),
+                Section(
+                    getString(R.string.player_decoder_mode),
+                    listOf(
+                        MenuEntry(getString(R.string.player_decoder_hw), current = !softwareOnly),
+                        MenuEntry(getString(R.string.player_decoder_sw), current = softwareOnly),
+                    ),
+                ),
+            ),
         )
 
         MenuKind.Speed -> PanelMenu(
@@ -990,10 +1041,18 @@ class PlayerActivity : ComponentActivity() {
 
     /** Puts the keys into the tab's rows, on the choice now playing. */
     private fun openPanel() {
-        val entries = panelFor(tab).entries
+        val menu = panelFor(tab)
         panelFocused = true
-        menuIndex = (entries.indexOfFirst { it.current }.takeIf { it >= 0 } ?: 0)
-            .coerceIn(0, (entries.size - 1).coerceAtLeast(0))
+        if (menu.sections.isNotEmpty()) {
+            // Two columns: the keys land on the tiles, with the page that is in force open.
+            sectionFocus = menu.sections.indexOfFirst { section -> section.entries.any { it.current } }
+                .takeIf { it >= 0 } ?: 0
+            onSections = true
+            menuIndex = 0
+        } else {
+            menuIndex = (menu.entries.indexOfFirst { it.current }.takeIf { it >= 0 } ?: 0)
+                .coerceIn(0, (menu.entries.size - 1).coerceAtLeast(0))
+        }
         Sounds.select()
         wake()
     }
@@ -1001,7 +1060,9 @@ class PlayerActivity : ComponentActivity() {
     /** Takes the focused row of the open panel. */
     private fun chooseEntry() {
         val kind = tab
-        val entry = panelFor(kind).entries.getOrNull(menuIndex)
+        val menu = panelFor(kind)
+        val entry = (if (menu.sections.isEmpty()) menu.entries else menu.sections.getOrNull(sectionFocus)?.entries.orEmpty())
+            .getOrNull(menuIndex)
         if (entry == null || !entry.enabled) {
             Sounds.limit()
             return
@@ -1010,10 +1071,12 @@ class PlayerActivity : ComponentActivity() {
         when (kind) {
             MenuKind.Audio -> trackEntries(C.TRACK_TYPE_AUDIO).getOrNull(menuIndex)
                 ?.let { selectTrack(it, C.TRACK_TYPE_AUDIO) }
-            MenuKind.Subtitles -> if (menuIndex == 0) {
-                setTextOff()
-            } else {
-                trackEntries(C.TRACK_TYPE_TEXT).getOrNull(menuIndex - 1)?.let { selectTrack(it, C.TRACK_TYPE_TEXT) }
+            MenuKind.Subtitles -> if (sectionFocus == 0) {
+                if (menuIndex == 0) {
+                    setTextOff()
+                } else {
+                    trackEntries(C.TRACK_TYPE_TEXT).getOrNull(menuIndex - 1)?.let { selectTrack(it, C.TRACK_TYPE_TEXT) }
+                }
             }
             MenuKind.Episodes -> episodes.getOrNull(menuIndex)?.let {
                 if (it.guid != item.guid) {
@@ -1024,17 +1087,25 @@ class PlayerActivity : ComponentActivity() {
             }
             MenuKind.Speed -> SPEEDS.getOrNull(menuIndex)?.let { applySpeed(it) }
             MenuKind.Quality -> qualities.getOrNull(menuIndex)?.let { submitQuality(it) }
-            // The ratio list is a page of the Settings tab: choosing one lands back on its row.
-            MenuKind.Aspect -> {
-                ASPECTS.getOrNull(menuIndex)?.let { setAspect(it) }
-                tab = MenuKind.Settings
-                menuIndex = SettingsRow.Aspect.ordinal
-                wake()
-                return
-            }
-            // The settings rows that change in place: the check moves and the tab stays open.
+            // Not a tab any more (the ratio lives in the Settings tab), kept for the enum's sake.
+            MenuKind.Aspect -> ASPECTS.getOrNull(menuIndex)?.let { setAspect(it) }
+            // The Settings tab's four tiles, row by row, as the fnOS player lays them out.
             MenuKind.Settings -> {
-                chooseSettingsRow(SettingsRow.entries.getOrNull(menuIndex) ?: return)
+                when (sectionFocus) {
+                    0 -> when (menuIndex) {
+                        0 -> PlayerPrefs.setAutoplay(this, !PlayerPrefs.autoplay(this))
+                        1 -> PlayerPrefs.setSkipMarks(this, !PlayerPrefs.skipMarks(this))
+                    }
+                    1 -> ASPECTS.getOrNull(menuIndex)?.let { setAspect(it) }
+                    3 -> {
+                        softwareOnly = menuIndex == 1
+                        restart(
+                            0L,
+                            getString(if (softwareOnly) R.string.player_decoder_sw else R.string.player_decoder_hw),
+                        )
+                    }
+                }
+                wake()
                 return
             }
             // The danmaku panel's own rows change a setting and leave the panel open: a viewer
@@ -1200,7 +1271,10 @@ class PlayerActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            DiagLog.i("fnos key $code bar=$controlsVisible tab=$tab panel=$panelFocused position=${player?.currentPosition}")
+            DiagLog.i(
+                "fnos key $code bar=$controlsVisible tab=$tab panel=$panelFocused " +
+                    "section=$sectionFocus tiles=$onSections row=$menuIndex position=${player?.currentPosition}",
+            )
         }
         // Volume and mute belong to the TV: the system handles them, and they never wake the bar.
         if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN ||
@@ -1304,7 +1378,43 @@ class PlayerActivity : ComponentActivity() {
      */
     private fun navigate(code: Int) {
         if (panelFocused) {
-            val size = panelFor(tab).entries.size
+            val menu = panelFor(tab)
+            if (menu.sections.isNotEmpty()) {
+                val rows = menu.sections.getOrNull(sectionFocus)?.entries?.size ?: 0
+                when (code) {
+                    // Left and right change column, as the fnOS player's tiles and rows do.
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        if (onSections) Sounds.limit() else {
+                            onSections = true
+                            Sounds.focusMoved()
+                        }
+                        wake()
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (onSections) {
+                            onSections = false
+                            menuIndex = 0
+                            Sounds.focusMoved()
+                        } else {
+                            Sounds.limit()
+                        }
+                        wake()
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> if (onSections) stepSection(-1) else stepMenu(-1, rows)
+                    KeyEvent.KEYCODE_DPAD_DOWN -> if (onSections) stepSection(1) else stepMenu(1, rows)
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
+                        if (onSections) {
+                            onSections = false
+                            menuIndex = 0
+                            Sounds.select()
+                            wake()
+                        } else {
+                            chooseEntry()
+                        }
+                }
+                return
+            }
+            val size = menu.entries.size
             when (code) {
                 KeyEvent.KEYCODE_DPAD_UP -> stepMenu(-1, size)
                 KeyEvent.KEYCODE_DPAD_DOWN -> stepMenu(1, size)
@@ -1348,20 +1458,32 @@ class PlayerActivity : ComponentActivity() {
         wake()
     }
 
+    /** Up and down along a two-column panel's tiles. */
+    private fun stepSection(delta: Int) {
+        val size = panelFor(tab).sections.size
+        val next = (sectionFocus + delta).coerceIn(0, (size - 1).coerceAtLeast(0))
+        if (next == sectionFocus) Sounds.limit() else {
+            sectionFocus = next
+            menuIndex = 0
+            Sounds.focusMoved()
+        }
+        wake()
+    }
+
     private fun onBack() {
         if (panelFocused) {
-            // Back from a value page lands on the row that opened it; from a tab's rows it goes back
-            // up to the tabs, and only then does Back put the controls away.
             val danmakuRow = danmakuRowOf(tab)
-            val settingsRow = settingsRowOf(tab)
             when {
+                // Back from a value page lands on the row that opened it.
                 danmakuRow != null -> {
                     tab = MenuKind.Danmaku
                     menuIndex = danmakuRow.ordinal
+                    onSections = true
                 }
-                settingsRow != null -> {
-                    tab = MenuKind.Settings
-                    menuIndex = settingsRow.ordinal
+                // Back from a two-column panel's rows goes back up to its tiles.
+                panelFor(tab).sections.isNotEmpty() && !onSections -> {
+                    onSections = true
+                    menuIndex = 0
                 }
                 else -> panelFocused = false
             }
@@ -1479,6 +1601,8 @@ class PlayerActivity : ComponentActivity() {
                 panelFocused = panelFocused,
                 panel = panelFor(tab),
                 menuIndex = menuIndex,
+                sectionFocus = sectionFocus,
+                onSections = onSections,
                 paused = !playing,
                 seekHint = seekHint,
             )

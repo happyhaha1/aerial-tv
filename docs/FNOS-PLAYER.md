@@ -325,20 +325,24 @@ MFTP0 实测：E24 从 0 开播 → `fnos skipped opening to 99000`、`READY at 
 
 户主要求「一比一复刻飞牛原版播放界面，再加弹幕」。做法是先把飞牛 TV（`com.trim.tv`，装在小米 MFTP0 上）的 APK 拉下来反编译，取它的布局和尺寸，再在 Compose 里按同一套比例画。
 
-**从官方 APK 取到的结构**（`res/mX.xml` = `layout/view_trim_player`，`PlayerInfoView` + `TvHorizontalGridView` + `FragmentTabView`）：
+**从官方 APK 取到的结构**（`res/mX.xml` = `layout/view_trim_player`，`PlayerInfoView` + `TvHorizontalGridView` + `FragmentTabView`；标签样式 `style/PlayControlTextStyle`；行样式 `style` 里 `stv_corner=30dp`、行选中色 `fill_fill_5=#ffffffff`、`text_title=#ffffffff`、`text_desc=#a6ffffff`、行 selector `bg_select_subtitle_language_item` 圆角 18dp）：
 
 - 底部往上：进度条区（`tabPageView` 的 `layout_marginBottom=44dp`）、面板（背景 `#80000000`）、标签行（`tab_view` 高 64dp、`marginStart=36dp`、`marginBottom=16dp`、`setHorizontalSpacing(32dp)`）、再上面是媒体信息。
-- 面板内的行：`TrimListTile` 400×80dp、左右 padding 36dp、行距 8dp；`PlayerSelectListView` 上下 padding 40dp；列表宽 1150dp（倍速/音频）或 780dp（字幕右栏）。
+- 标签项（`item_player_tab` + `PlayControlTextStyle`）：高 64dp、最小宽 180dp、左右 padding 44dp、文字 32sp 加粗、圆角 30dp。
+- 面板内的行：`TrimListTile` 400×80dp、左右 padding 36dp、行距 8dp；`PlayerSelectListView` 上下 padding 40dp；列表宽 1150dp（倍速/音频）或 780dp（字幕右栏）；音频/字幕行 `item_select_*_stream` 高 92dp、padding 24dp、图标 32dp、标题 26sp、副标题 24sp。
+- 两栏页：左列 400×80dp 磁贴（字幕：选择字幕/添加字幕/调整字幕；设置：连播/片头片尾、画面比例、播放信息、解码方式、高级），右栏是选中磁贴的明细。
 - 官方 TV 的逻辑宽度是 1920（density 1.0），Aerial 的画布是 960×540dp，所以这些值一律除以 2 用。
 
-**现在的界面**（`player/PlayerOverlay.kt` 的 `ControlBar`）：底部 26dp 进度行（3dp 白线 + 右上角时间）、其上 `#80000000` 面板（行高 40dp、宽 640dp、左右 40dp 边距、选中行白底黑字、当前项打勾、右侧显示取值）、再上标签行（高 56dp、左起 18dp、间距 12dp、选中标签白底黑字圆角 16dp）、标签行中间一个 56dp 的播放/暂停圆钮（标签长到占满中间时自动右移，俄文七标签会越界）。标签顺序照飞牛：选集 / 画质 / 字幕 / 音频 / 倍速 / 设置，后面多一个「弹幕」——原版没有这一页。
+**现在的界面**（`player/PlayerOverlay.kt` 的 `ControlBar`，括号里是官方值 ÷2）：底部 26dp 进度行（3dp 白线 + 右上角时间）；`#80000000` 面板，行高 46dp（92）、宽 575dp（1150）、左右 padding 12dp（24）、圆角 9dp（18）、选中行纯白底黑字、当前项打勾、右侧显示取值；标签行高 56dp，标签项高 32dp（64）、最小宽 90dp（180）、加粗 16sp（32sp）、圆角 15dp（30）、左起 18dp（36）、间距 16dp（32）；标签行中间一个圆钮（官方 `ic_play` 同位置，标签占满中间时右移）。标签顺序照飞牛：选集 / 画质 / 字幕 / 音频 / 倍速 / 设置，后面多一个「弹幕」——原版没有这一页。
 
-**按键**：控制栏收起时左右仍是快进快退（和以前一样）；收起状态下按上打开控制栏；标签行左右切页、下/OK 进入行、上下选行、OK 生效、返回回标签行、再返回收起控制栏。
+**两栏页**：字幕和设置按原版做成左列磁贴 + 右栏明细（左列 200×40dp 磁贴、间距 4dp、行内 padding 18dp）。按键：面板里左右换栏、上下换行、OK 从磁贴进入明细、返回退回磁贴再退出。
+
+**按键**：控制栏收起时左右仍是快进快退（和以前一样）；收起状态下按上打开控制栏；标签行左右切页、下/OK 进入面板、上下选行、OK 生效、返回逐级退出。
 
 **和原版的差异**（都是功能上没有对应物，不是漏做）：
 
-- 字幕页只有轨道列表（关 / 各条），没有「添加字幕」「调整字幕」「下载全季字幕」——那是飞牛服务端的字幕任务，Aerial 不调这些接口。
-- 设置页是单列（自动连播、跳过片头片尾、画面比例、解码方式、播放信息），原版是左列四项 + 右栏明细；「高级」没有对应功能，未做。
+- 字幕页的「添加字幕」「调整字幕」磁贴保留了位置，但选中后写「在飞牛里设置」——那是 NAS 的字幕任务，Aerial 不调这些接口；「下载全季字幕」没有做。
+- 设置页的「高级」没有对应功能，未做。
 - 播放/暂停圆钮是显示状态用的，不吃焦点（遥控器 OK 在控制栏收起时就是播放/暂停）。
 - 弹幕页沿用原来的弹幕设置（开关、显示区域、字号、不透明度、速度）。
 

@@ -279,6 +279,13 @@
     <string name="player_decoder_hw">Hardware</string>
     <string name="player_decoder_sw">Software</string>
     <string name="player_info">Playback info</string>
+    <string name="player_subtitle_pick">Subtitles</string>
+    <string name="player_subtitle_add">Add subtitles</string>
+    <string name="player_subtitle_adjust">Adjust subtitles</string>
+    <string name="player_subtitle_on_nas">Set up in the fnOS app</string>
+    <string name="player_settings_play">Autoplay / intro</string>
+    <string name="player_lead_time">Opening length</string>
+    <string name="player_duration">Length</string>
     <string name="player_on">On</string>
     <string name="player_off">Off</string>
     <string name="player_current">Current</string>
