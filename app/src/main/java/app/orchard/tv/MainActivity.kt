@@ -364,7 +364,14 @@ class MainActivity : ComponentActivity() {
 
     /** Once per boot (Settings.Global.BOOT_COUNT, Android 7+), within a few minutes of it. */
     private fun firstStartSinceBoot(): Boolean {
-        if (SystemClock.elapsedRealtime() > 3 * 60 * 1000L) return false
+        if (SystemClock.elapsedRealtime() > 3 * 60 * 1000L) {
+            // In the diagnostics: an app to start on that never opened at power-on (MiTV4-ANSM0,
+            // Android 6.0.1, issue #1009) may be Home created later than this.
+            if (AerialSettings.bootSource != null || AerialSettings.bootApp != null) {
+                DiagLog.i("boot target: Home first created ${SystemClock.elapsedRealtime() / 1000} s after boot, too late to open it")
+            }
+            return false
+        }
         if (Build.VERSION.SDK_INT < 24) return true
         val boot = Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)
         val prefs = getSharedPreferences("system", MODE_PRIVATE)
@@ -384,7 +391,7 @@ class MainActivity : ComponentActivity() {
         if (id == null && pkg == null) return
         if (!again && SystemClock.elapsedRealtime() - bootSourceOpenedAt < 15_000) return
         if (!again && !BootOpen.due(this)) {
-            android.util.Log.i("Aerial", "$reason: already opened ${id ?: pkg} since the TV came on")
+            DiagLog.i("$reason: already opened ${id ?: pkg} since the TV came on")
             return
         }
         bootSourceOpenedAt = SystemClock.elapsedRealtime()
@@ -406,7 +413,7 @@ class MainActivity : ComponentActivity() {
                     else vm.entry(pkg!!)?.let { it.label to it.launchIntent() }
                 }.filterNotNull().first()
             } ?: run {
-                android.util.Log.w("Aerial", "$reason: ${id ?: pkg} not listed; not opening it")
+                DiagLog.i("$reason: ${id ?: pkg} not listed; not opening it")
                 return@launch
             }
             // A live TV app opened before the network is up shows an error and stays on it: a box
@@ -416,7 +423,7 @@ class MainActivity : ComponentActivity() {
                     while (SystemProbe.network(this@MainActivity).kind == NetKind.Offline) delay(500)
                 }
             }
-            android.util.Log.i("Aerial", "$reason: opening ${intent.first}, what the TV starts on")
+            DiagLog.i("$reason: opening ${intent.first}, what the TV starts on")
             BootOpen.noteOpened(this@MainActivity)
             openedAppSinceHome = true
             open(intent.second)
@@ -772,7 +779,7 @@ class MainActivity : ComponentActivity() {
     /** What onStart does once the user is unlocked; also run by a start that was locked before. */
     private fun startWork() {
         DiagLog.i("onStart")
-        SelfCompile.onHomeStarted()
+        SelfCompile.onHomeStarted(this)
         // The phone and computer page, at any time the TV is on (only once unlocked: its token is
         // in credential-protected storage).
         lifecycleScope.launch(Dispatchers.IO) { PhoneServer.listen(this@MainActivity) }
@@ -809,8 +816,14 @@ class MainActivity : ComponentActivity() {
             // A request leaves VPNs out unless told otherwise; the status pill shows one coming up (issue #809).
             else cm.registerNetworkCallback(NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(), networkCallback)
         }
-        // Apps can change while Aerial is in the background without it hearing about it.
-        vm.reload()
+        // Apps can change while Aerial is in the background without it hearing about it: the
+        // package receiver above is unregistered in onStop, so nothing arrives then.
+        // reloadIfPackagesChanged (above) already reloads when PackageManager's change counter has
+        // moved (Android 8+), and reloads unconditionally on older Android, where there is none.
+        // Reloading here as well threw that check away: every return to Home rebuilt all the tiles
+        // for nothing (measured 100-380 ms, main thread held 204 ms at times), and on a cold start
+        // it cancelled the load init() had begun and ran it again. On this TCL the guard brings
+        // Aerial back several times a minute, so each bounce cost a full rebuild.
         Wallpapers.refreshDailyIfStale()
         Wallpapers.rotateIfDue()
         Weather.refreshIfStale()
