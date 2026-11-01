@@ -278,6 +278,11 @@
     <string name="player_settings_play">Автовідтв. / заставка</string>
     <string name="player_lead_time">Довжина заставки</string>
     <string name="player_duration">Тривалість</string>
+    <string name="player_end_title">Відтворення завершено</string>
+    <string name="player_next">Наступна серія</string>
+    <string name="player_replay">Дивитися знову</string>
+    <string name="player_exit">Вийти</string>
+    <string name="player_up_next_soon">Зараз почнеться %1$s</string>
     <string name="player_on">Увімк.</string>
     <string name="player_off">Вимк.</string>
     <string name="player_current">Поточна</string>

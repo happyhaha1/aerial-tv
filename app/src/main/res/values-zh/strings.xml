@@ -285,6 +285,11 @@
     <string name="player_settings_play">连播/片头片尾</string>
     <string name="player_lead_time">片头时长</string>
     <string name="player_duration">时长</string>
+    <string name="player_end_title">播放结束</string>
+    <string name="player_next">下一集</string>
+    <string name="player_replay">重新播放</string>
+    <string name="player_exit">退出播放</string>
+    <string name="player_up_next_soon">即将自动播放 %1$s</string>
     <string name="player_on">开</string>
     <string name="player_off">关</string>
     <string name="player_current">当前</string>

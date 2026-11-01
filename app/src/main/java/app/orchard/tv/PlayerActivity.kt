@@ -69,6 +69,7 @@ import app.orchard.tv.player.DANMAKU_AREAS
 import app.orchard.tv.player.DANMAKU_OPACITIES
 import app.orchard.tv.player.DANMAKU_SIZES
 import app.orchard.tv.player.DanmakuRow
+import app.orchard.tv.player.EndScreen
 import app.orchard.tv.player.Episodes
 import app.orchard.tv.player.FailureAction
 import app.orchard.tv.player.FnosDataSource
@@ -135,6 +136,11 @@ class PlayerActivity : ComponentActivity() {
     private var skipEndingMs = 0L
     private var openingSkipped = false
     private var endingReached = false
+    /** The end screen: whether it is up, which episode it offers, and which of its buttons has focus. */
+    private var ended by mutableStateOf(false)
+    private var nextEpisode by mutableStateOf<FnosPlayItem?>(null)
+    private var endFocus by mutableIntStateOf(0)
+    private var endJob: Job? = null
     private var shouldPlay = true
     private var resumed = false
     private var rendered = false
@@ -337,6 +343,8 @@ class PlayerActivity : ComponentActivity() {
                     skipEndingMs = info.skipEndingSec * 1000
                     openingSkipped = false
                     endingReached = false
+                    ended = false
+                    endJob?.cancel()
                     resolved = true
                 }
                 if (foreground) startPlayer(fresh = true)
@@ -422,8 +430,26 @@ class PlayerActivity : ComponentActivity() {
                     Player.STATE_BUFFERING -> state = PlayerPhase.Buffering
                     Player.STATE_ENDED -> {
                         savePosition()
-                        val next = if (PlayerPrefs.autoplay(this@PlayerActivity)) Episodes.next(episodes, item) else null
-                        if (next != null) playEpisode(next) else finish()
+                        // As the fnOS player does it: with 自动连播 on, a three-second plate says the
+                        // next episode is coming and then it starts; with it off, the end screen
+                        // offers 下一集 / 重新播放 / 退出播放.
+                        val next = Episodes.next(episodes, item)
+                        nextEpisode = next
+                        ended = true
+                        controlsVisible = false
+                        hideJob?.cancel()
+                        if (next != null && PlayerPrefs.autoplay(this@PlayerActivity)) {
+                            endFocus = 0
+                            notice = getString(R.string.player_up_next_soon, episodeTitle(next))
+                            endJob?.cancel()
+                            endJob = lifecycleScope.launch {
+                                delay(UP_NEXT_MS)
+                                if (ended) playEpisode(next)
+                            }
+                        } else {
+                            notice = null
+                            endFocus = if (next != null) 0 else 1
+                        }
                     }
                 }
             }
@@ -1293,6 +1319,10 @@ class PlayerActivity : ComponentActivity() {
         }
         if (event.action != KeyEvent.ACTION_DOWN) return true
         if (event.isCanceled) return true
+        if (ended) {
+            if (event.repeatCount == 0) endKey(code)
+            return true
+        }
         if (state == PlayerPhase.Failed) {
             if (code == KeyEvent.KEYCODE_BACK) {
                 finish()
@@ -1470,6 +1500,55 @@ class PlayerActivity : ComponentActivity() {
         wake()
     }
 
+    /** The end screen's buttons, in the order the fnOS player lists them. */
+    private fun endLabels(): List<String> = buildList {
+        if (nextEpisode != null) add(getString(R.string.player_next))
+        add(getString(R.string.player_replay))
+        add(getString(R.string.player_exit))
+    }
+
+    /** Keys on the end screen: up and down between the buttons, OK takes one, Back leaves. */
+    private fun endKey(code: Int) {
+        val buttons = endLabels()
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                if (endFocus > 0) {
+                    endFocus--
+                    Sounds.focusMoved()
+                } else {
+                    Sounds.limit()
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (endFocus < buttons.lastIndex) {
+                    endFocus++
+                    Sounds.focusMoved()
+                } else {
+                    Sounds.limit()
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                Sounds.select()
+                val hasNext = nextEpisode != null
+                when {
+                    hasNext && endFocus == 0 -> nextEpisode?.let { playEpisode(it) }
+                    endFocus == if (hasNext) 1 else 0 -> replay()
+                    else -> finish()
+                }
+            }
+            KeyEvent.KEYCODE_BACK -> finish()
+        }
+    }
+
+    /** 重新播放: the same episode from its start, not from the position it ended at. */
+    private fun replay() {
+        ended = false
+        notice = null
+        resumeMs = 0L
+        userSeeked = true
+        restart(0L, null)
+    }
+
     private fun onBack() {
         if (panelFocused) {
             val danmakuRow = danmakuRowOf(tab)
@@ -1605,14 +1684,27 @@ class PlayerActivity : ComponentActivity() {
                 onSections = onSections,
                 paused = !playing,
                 seekHint = seekHint,
+                endButtons = if (ended) endLabels() else emptyList(),
+                endFocus = endFocus,
+                endNext = nextEpisode?.let { episodeTitle(it) },
+                endNote = if (ended) notice else null,
             )
-            StatusLayer(ui)
-            if (controlsVisible) ControlBar(ui, onSeek = { fraction -> if (durationMs > 0) seekTo((durationMs * fraction).toLong()) })
+            if (ended) {
+                EndScreen(ui)
+            } else {
+                StatusLayer(ui)
+                if (controlsVisible) {
+                    ControlBar(ui, onSeek = { fraction -> if (durationMs > 0) seekTo((durationMs * fraction).toLong()) })
+                }
+            }
         }
     }
 
     companion object {
-        private const val BAR_MS = 3_000L
+        // The official player hides the controls five seconds after the last key, and gives the
+        // next episode three seconds before it starts by itself.
+        private const val BAR_MS = 5_000L
+        private const val UP_NEXT_MS = 3_000L
         private const val TICK_MS = 500L
         private const val DANMAKU_TICK_MS = 100L
 

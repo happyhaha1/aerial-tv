@@ -95,6 +95,12 @@ data class PlayerOverlayState(
     val paused: Boolean = false,
     /** The plate the picture shows while the arrow keys are tapped: "▶ 30 s". Null when not seeking. */
     val seekHint: String? = null,
+    /** The end screen: its buttons in the fnOS player's order, and the one the keys are on. */
+    val endButtons: List<String> = emptyList(),
+    val endFocus: Int = 0,
+    val endNext: String? = null,
+    /** A line under the end screen's title: "即将自动播放 …". */
+    val endNote: String? = null,
 )
 
 /** How many lines of subtitles show at once, as the picture's own captions do. */
@@ -216,6 +222,47 @@ fun ControlBar(state: PlayerOverlayState, onSeek: (Float) -> Unit) {
                 stringResource(R.string.fnos_resumed, it), style = Type.Headline.copy(color = Color.White),
                 modifier = Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 34.dp),
             )
+        }
+    }
+}
+
+/**
+ * The end screen the fnOS player shows with 自动连播 off: 播放结束, the next episode if there is
+ * one, and the buttons 下一集 / 重新播放 / 退出播放 with the focused one in white.
+ */
+@Composable
+fun EndScreen(state: PlayerOverlayState) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            BasicText(
+                stringResource(R.string.player_end_title),
+                style = Type.Title.copy(color = Color.White),
+            )
+            state.endNext?.let {
+                Spacer(Modifier.height(10.dp))
+                BasicText(it, style = Type.Body.copy(color = Color.White.copy(alpha = 0.75f)))
+            }
+            state.endNote?.let {
+                Spacer(Modifier.height(10.dp))
+                BasicText(it, style = Type.Body.copy(color = Color.White.copy(alpha = 0.8f)))
+            }
+            Spacer(Modifier.height(28.dp))
+            state.endButtons.forEachIndexed { index, label ->
+                val on = index == state.endFocus
+                Box(
+                    Modifier
+                        .widthIn(min = 220.dp)
+                        .height(48.dp)
+                        .padding(bottom = 10.dp)
+                        .background(if (on) Color.White else Color.White.copy(alpha = 0.16f), RoundedCornerShape(24.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(
+                        label,
+                        style = Type.Headline.copy(color = if (on) Color.Black else Color.White),
+                    )
+                }
+            }
         }
     }
 }

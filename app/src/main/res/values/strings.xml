@@ -286,6 +286,11 @@
     <string name="player_settings_play">Autoplay / intro</string>
     <string name="player_lead_time">Opening length</string>
     <string name="player_duration">Length</string>
+    <string name="player_end_title">Finished</string>
+    <string name="player_next">Next episode</string>
+    <string name="player_replay">Play again</string>
+    <string name="player_exit">Leave playback</string>
+    <string name="player_up_next_soon">Starting %1$s in a moment</string>
     <string name="player_on">On</string>
     <string name="player_off">Off</string>
     <string name="player_current">Current</string>

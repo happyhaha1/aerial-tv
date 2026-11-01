@@ -278,6 +278,11 @@
     <string name="player_settings_play">Автоойнату / кіріспе</string>
     <string name="player_lead_time">Кіріспе ұзақтығы</string>
     <string name="player_duration">Ұзақтығы</string>
+    <string name="player_end_title">Ойнату аяқталды</string>
+    <string name="player_next">Келесі серия</string>
+    <string name="player_replay">Қайта ойнату</string>
+    <string name="player_exit">Шығу</string>
+    <string name="player_up_next_soon">Жақында %1$s басталады</string>
     <string name="player_on">Қосулы</string>
     <string name="player_off">Өшірулі</string>
     <string name="player_current">Ағымдағы</string>

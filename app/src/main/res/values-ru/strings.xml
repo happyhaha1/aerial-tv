@@ -278,6 +278,11 @@
     <string name="player_settings_play">Автовоспр. / заставка</string>
     <string name="player_lead_time">Длина заставки</string>
     <string name="player_duration">Длительность</string>
+    <string name="player_end_title">Воспроизведение завершено</string>
+    <string name="player_next">Следующая серия</string>
+    <string name="player_replay">Смотреть снова</string>
+    <string name="player_exit">Выйти</string>
+    <string name="player_up_next_soon">Сейчас начнётся %1$s</string>
     <string name="player_on">Вкл.</string>
     <string name="player_off">Выкл.</string>
     <string name="player_current">Текущая</string>
