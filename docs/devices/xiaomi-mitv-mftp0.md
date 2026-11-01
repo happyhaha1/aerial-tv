@@ -190,6 +190,8 @@ Home Guard is running. Press Home on the remote.
 
 2026-10-31 本 fork 合并上游 1.74 后覆盖升级到 `versionCode=94`（`versionName=1.74`）：签名与已装的 1.67（81）一致，`adb install -r` 直接成功，没有卸载，配置和无障碍授权都保留。`cmd package compile -m speed -f` 后实测：飞牛货架刷新 `items=102`、`dumpsys accessibility` 里 `Service[label=Aerial 桌面守护, capabilities=8, eventTypes=TYPE_WINDOW_STATE_CHANGED]` 在，两个 voicecontrol 条目仍在；英雄版式（续播封面铺满、Dock 玻璃）和网格（壁纸 + 烟雾板）都截图看过。用 `input keyevent KEYCODE_HOME` 试主页键时前台会落到 PatchWall 并停在那里——这是上面第 128 行说的注入 HOME 不经过无障碍，不是守护失效；`am start -W` 拉回后正常。实体遥控器的主页键回归仍未做。
 
+2026-11-01 合并上游 main（1.76 / `versionCode=97`，含 1.76 之后的 3 个提交）后覆盖升级，无冲突：`adb install -r` 直接成功（`versionName=1.76`），`cmd package compile -m speed -f` 后 `status=speed`、`odex 15198 KB`。诊断行 `self compile tried for this version=false, offered=false` —— 1.76 的 `8c9f171` 改成按 odex 实时判断，编好之后控制中心不再出现「让 Aerial 更流畅」（截图确认，页脚是 `Aerial 1.76`、桌面守护已开启）。覆盖升级照旧换了 codePath，`dumpsys accessibility` 里守护的 label 一度显示成 `app.orchard.tv.guard.H…`（仍是本服务、已绑定），`am force-stop` + `am start -W` 后回到 `label=Aerial 桌面守护`。fnOS 货架刷新 `items=102`、首页英雄是续播剧集；`enabled_accessibility_services` 里两个 voicecontrol 条目仍在。实体遥控器主页键回归仍未做（`input keyevent HOME` 在这台上无效，见上文）。
+
 ## 「让 Aerial 更流畅」（1.73 的自补编译）
 
 2026-10-31 在这台上跑通了控制中心那一行，结果和上游的说明有出入，记录如下。
