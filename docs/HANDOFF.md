@@ -5,7 +5,7 @@
 
 - **同步上游 1.81（versionCode 107，2026-11-03）**：把 upstream/main 的 122 个提交（1.77–1.81）合进来，保留飞牛续播、内置播放器、弹幕和本 fork 的首页。冲突 10 个文件，按「上游的改动照收，本 fork 的入口保留」处理：
   - `assets/web/index.html`：手机页仍是本 fork 的四个标签（壁纸、屏保、主屏幕、更多）。上游新增的儿童与长辈模式卡片放在「主屏幕」标签最上面（`#kidsBox`），「主屏幕」标签的其余内容装进 `#homeBody` 空容器，卡片在手机上仍能挪到「更多」（`#moreKids`）；`KEYS` / `TEXTS` 在弹幕那几条之后追加儿童模式的键，五种语言各 224 条，两边互不覆盖。
-  - `ui/home/HomeScreen.kt`：保留 `heroOn`、`cover`、`plateCover`（飞牛货架当壁纸，底板玻璃照旧）。压暗改用上游的 `shadeMoving = sourceInput != null`（航拍壁纸不再整屏压暗，小米 MFTR0 影片上移动焦点省约 3 ms GPU）；屏保淡出改用上游放进 `AppTile` 的 `opacity` / `offset`，删掉本 fork 原来套在磁贴外面的 `graphicsLayer`（那层在 Android 9 小米上会丢焦点放大和圆角裁剪）；`rowEnd` 用 `dockApps.lastIndex`，因为飞牛在第一位时货架列表和网格顺序不同。
+  - `ui/home/HomeScreen.kt`：保留 `heroOn`、`cover`、`plateCover`（飞牛货架当壁纸，底板玻璃照旧）。压暗改用上游的 `shadeMoving = sourceInput != null`（航拍壁纸不再整屏压暗，小米 MFTR0 影片上移动焦点省约 3 ms GPU）；屏保淡出改用上游放进 `AppTile` 的 `opacity` / `offset`，删掉本 fork 原来套在磁贴外面的 `graphicsLayer`（那层在 Android 9 小米上会丢焦点放大和圆角裁剪）；`rowEnd` 用 `dockApps.lastIndex`，因为飞牛在第一位时货架列表和网格顺序不同。**另外补回一行上游的按键守卫**：`if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false`，本 fork 当初插入货架按键分支时把它顶掉了；上游 1.81 新加的 SETTINGS（遥控器齿轮键）分支会因此在抬起时再跑一次，设置页被打开两次。
   - 五份 `strings.xml`：上游的儿童模式、升级说明等文案追加到各自语言末尾，本 fork 的飞牛、播放器、弹幕文案不动。
   - `res/xml/network_security_config.xml`：保留本 fork 的 `base-config cleartextTrafficPermitted="true"`（飞牛和弹幕是用户填地址的 HTTP 服务），加上上游新增的 `ipwho.is`、`icanhazip.com` 明文域名（天气定位）。
   - `versionCode` / `versionName` 跟着上游成 107 / 1.81。

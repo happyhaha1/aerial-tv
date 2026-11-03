@@ -616,6 +616,7 @@ fun HomeScreen(
                         }
                     }
                 }
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (e.nativeKeyEvent.keyCode) {
                     NativeKeyEvent.KEYCODE_MENU -> {
                         if (kidsLock != null) return@onPreviewKeyEvent true
@@ -981,8 +982,8 @@ fun HomeScreen(
                     !peek -> columns
                     else -> Int.MAX_VALUE
                 }
-                // The dock the hero stands over: the FN app first, then its neighbours; off it is
-                // the grid as it was, unchanged. Focus indexes refer to `apps`, so slots stay put.
+                // The dock the hero stands over: the owner's order, as the grid is, so slots stay
+                // put. Focus indexes refer to `apps`.
                 val dockApps = if (heroOn) heroApps else apps
                 dockApps.forEachIndexed { index, app ->
                     val gridIndex = apps.indexOfFirst { it.key == app.key }.coerceAtLeast(0)
