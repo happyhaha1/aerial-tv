@@ -194,6 +194,14 @@ download_apk() (
 # but nothing stops Lite (minSdk 14) on a newer TV, where it would add a second HOME candidate next
 # to Aerial and the stock launcher. FORCE_LITE=1 is for trying Lite on a new TV (docs/LITE.md).
 SDK=$(adb shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r')
+# Redmi Projector 4 / 5 Pro (model mt5873, Android 13): with Aerial as a default Home the TV hangs on
+# the boot animation, with no network and no ADB, until a factory reset (issue #684: 1.47 on, and
+# again on 1.85 in two boots of three). The guard build declares no Home and boots (#688; 1.82-guard
+# by a reporter on a Projector 4).
+if [ "$FLAVOR" = standard ] && [ "$(adb shell getprop ro.product.model 2>/dev/null | tr -d '\r')" = mt5873 ]; then
+  echo "This projector hangs at boot with a launcher build (issue #684): installing the guard build instead."
+  FLAVOR=guard
+fi
 OLD_ANDROID=0
 [ -n "$SDK" ] && [ "$SDK" -lt 21 ] 2>/dev/null && OLD_ANDROID=1
 if [ "$FLAVOR" = lite ] && [ "$OLD_ANDROID" = 0 ] && [ "${FORCE_LITE:-0}" != 1 ]; then
@@ -324,9 +332,10 @@ OUT=$(install_apk "$APK") || RC=$?
 if [ "$RC" -ne 0 ] || ! printf '%s\n' "$OUT" | grep -q Success; then
   echo "$OUT" >&2
   case "$OUT" in
-    *VERIFICATION_FAILURE*)
+    *VERIFICATION_FAILURE*|*"install apk has be disabled from pm"*)
       # TCL: ADB installs are refused outright, and so is any APK that declares a home screen and is
-      # not signed by TCL. The guard build declares none.
+      # not signed by TCL. The guard build declares none. TCL's Android 5.1 firmware (AOSP on p34a5,
+      # Amlogic T960, issue #1424) says it with its own text and no Failure code.
       [ "$FLAVOR" = guard ] || APK=$(build guard)
       WANT=$(version_code "$APK")
       echo
@@ -431,13 +440,32 @@ resolve_home() {
 
 if [ "$FLAVOR" = standard ]; then
   # Hisense VIDAA (MT9653, Android 11, #40) starts the launcher named in this property by explicit
-  # component, past the HOME role and unseen by Home Guard. Only firmwares that have it; the old
-  # value is kept on the TV for restore.sh.
+  # component, past the HOME role and unseen by Home Guard. Firmwares that have it set; and where
+  # it is empty but 聚好看 (com.jamdeo.tv.vod) is the launcher: VIDAA_TV MT9603 (Android 11, #1679)
+  # left it empty, opened 聚好看 by explicit component on Home all the same, has no key filter for
+  # the guard, and took the property (Home straight to Aerial, kept over a reboot). The old value
+  # is kept on the TV for restore.sh, "-" for empty.
   VT_HOME=$(adb shell getprop persist.vt.use_home_pkg | tr -d '\r')
+  if [ -z "$VT_HOME" ] && adb shell pm path com.jamdeo.tv.vod 2>/dev/null | grep -q package:; then
+    VT_HOME=-
+  fi
   if [ -n "$VT_HOME" ] && [ "$VT_HOME" != "$PKG" ]; then
     adb shell settings put global aerial_vt_home_pkg "$VT_HOME"
     adb shell setprop persist.vt.use_home_pkg "$PKG"
-    echo "Hisense: Home now opens Aerial instead of $VT_HOME."
+    echo "Hisense: Home now opens Aerial instead of ${VT_HOME/#-/com.jamdeo.tv.vod}."
+  fi
+  # VIDAA on Android 14 (MT9655, 07.02.70 firmwares) also opens the app named here at power-on and
+  # on wake (TileTransition's AppSwitchManager.switchToAppForSTR). With only the property above,
+  # 聚好看 took the front for minutes after a cold boot and the guard lost the race; with both, the
+  # boot went straight to Aerial: three TVs, each set by hand (#1274, #1495, #1727). Android 11
+  # firmwares have it too: Vidda X75 Ultra (MT9653, 02.02.70) booted straight into Aerial with it
+  # set by hand (#1788). Only where it is empty and 聚好看 is there; restore.sh empties it again
+  # ("-" kept on the TV).
+  if [ "${SDK:-0}" -ge 30 ] 2>/dev/null && adb shell pm path com.jamdeo.tv.vod 2>/dev/null | grep -q package: &&
+     [ -z "$(adb shell getprop persist.sys.boot.source_pkg | tr -d '\r')" ]; then
+    adb shell settings put global aerial_boot_source_pkg -
+    adb shell setprop persist.sys.boot.source_pkg "$PKG"
+    echo "Hisense: power-on opens Aerial (persist.sys.boot.source_pkg)."
   fi
   # Not on Xiaomi (PatchWall, com.mitv.tvhome installed): most firmwares ignore it, but one Android 9
   # set took it, PatchWall then ran as an ordinary app outside the home stack, and Xiaomi's short

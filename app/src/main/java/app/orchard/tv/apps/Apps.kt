@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.util.Log
 import app.orchard.tv.R
 import app.orchard.tv.guard.HomeGuardService
+import app.orchard.tv.system.CoocaaHome
 import app.orchard.tv.system.TvSource
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -133,15 +134,37 @@ object AppCatalog {
     private const val CATEGORY_APPSTORE_LAUNCHER = "android.intent.category.APPSTORE_LAUNCHER"
 
     /**
-     * Firmware apps that the maker's own launcher shows but that declare no launcher category at
-     * all, so no query finds them. Verified on Xiaomi MiTV-MFTR0.
+     * Apps with no intent filter a launcher-category query can match — the action is not
+     * ACTION_MAIN, or there is no launcher category at all — so no query finds them; most are
+     * firmware apps the maker's own launcher shows. Each entry names the TV it was found on.
      */
     private val UNLISTED_ENTRIES = listOf(
+        // Xiaomi MiTV-MFTR0
         ComponentName("com.xiaomi.mitv.mediaexplorer", "com.xiaomi.mitv.mediaexplorer.NewScraperMainEntryActivity"), // 高清播放器
         ComponentName("com.xiaomi.smarthome.tv", "com.xiaomi.smarthome.tv.ui.MainActivity"), // 米家
+        // 电视商城 on MiTV-MFFU0 (Android 14, OS4.0.18), from a dumpsys package on the TV: its entry
+        // is xiaomi.mitv.shop.action.SHOP_HOME_ACTIVITY + CATEGORY_LAUNCHER, with a second filter of
+        // ACTION_MAIN + CATEGORY_MONKEY, so no launcher-category query matches it. Listed in Home
+        // and opens on that TV. The same missing-app shape as issue #1800 (whose MiTV-1.3.125 shows
+        // a different behaviour — appearing after being opened from the stock launcher — and needs
+        // its own dump before its entries can be added).
+        ComponentName("com.xiaomi.mitv.shop", "com.xiaomi.mitv.shop.ShopHomeActivity"),
         // 小微畅聊, Tencent's video calls inside Sony's search app; MAIN only, no category
         // (BRAVIA XR-75X91L, Android 12, issue #1074, found by the reporter).
         ComponentName("com.sony.dtv.searchapp", "com.ktcp.aiagent.xwability.activity.VoipHomeActivity"),
+        // 宽带电视, GITV's live TV; MAIN only, no category, not on PatchWall either
+        // (MiTV4-ANSM0, Android 6.0.1, issue #1378, found by the reporter).
+        ComponentName("com.gitv.dvb.live", "com.gitv.dvb.live.activity.PlayActivity"),
+        // 应用商店 on older Xiaomi firmware: MAIN plus its own mitv.appstore.action.LAUNCHER, no
+        // category; MFTR0's declares APPSTORE_LAUNCHER and is found above (MiTV4C, Android 6.0.1,
+        // issue #1568, the reporter's pm dump).
+        ComponentName("com.xiaomi.mitv.appstore", "com.xiaomi.mitv.appstore.MainActivity"),
+        // Baofeng BAOFENG_TV AML_T962 (Android 5.1, Funshion firmware): its live TV player and its
+        // own inputs bar, both MAIN only with no category, started by explicit name from an app
+        // (issue #1378, the reporter's dumpsys and logcat). The TV registers no TvInputManager
+        // inputs, so the bar is the one way to its HDMI ports from Home.
+        ComponentName("com.baofengtv.tvplayer", "com.baofengtv.tvplayer.MainActivity"),
+        ComponentName("com.bftv.fui.biu", "com.bftv.fui.biu.views.activity.FRowActivity"),
     )
 
     /**
@@ -192,6 +215,18 @@ object AppCatalog {
 
     private class Cached(val stamp: Long, val width: Int, val label: String, val art: TileArt)
     private val cache = HashMap<String, Cached>()
+
+    /**
+     * Apps whose tile is Aerial's own (firmware apps, the stock launcher): the icon library's
+     * picture replaces it only when the phone page picked it, so the phone page shows what is in
+     * use. Without the banner check of [entry], so a firmware app that also has a banner may be
+     * counted; such apps are not in the library.
+     */
+    private val drawnByAerial = java.util.concurrent.ConcurrentHashMap<String, SystemTile>()
+
+    /** Whether [pkg]'s tile shows the icon library's picture (when it has one). */
+    fun usesLibrary(pkg: String): Boolean =
+        IconLibrary.uses(pkg) && (!drawnByAerial.containsKey(pkg) || IconLibrary.pick(pkg) == IconLibrary.Pick.Library)
 
     /** The apps of the last load, for the phone page. */
     @Volatile var loaded: List<AppEntry> = emptyList(); private set
@@ -261,10 +296,14 @@ object AppCatalog {
         // unaffected.
         val skyworthHomes = listOf("com.skyworth.officehomepage", "com.tianci.movieplatform")
             .any { runCatching { pm.getPackageInfo(it, 0) }.isSuccess }
+        // The home the Home key opens first: the one the firmware names (CoocaaHome), then the list.
+        // On Skyworth 8R734_A7HP that is com.tianci.movieplatform, and officehomepage, first in the
+        // list for skyT963, is not what the set shows.
+        val preferredHomes = listOfNotNull(CoocaaHome.launcher(context)?.packageName) + SKYWORTH_PREFERRED_STOCK_HOMES
         val stockInfos = stockLaunchers(pm)
             .filter { !skyworthHomes || it.packageName != "com.example.android.home" }
             .sortedBy {
-                SKYWORTH_PREFERRED_STOCK_HOMES.indexOf(it.packageName).let { i -> if (i == -1) Int.MAX_VALUE else i }
+                preferredHomes.indexOf(it.packageName).let { i -> if (i == -1) Int.MAX_VALUE else i }
             }
         for (info in stockInfos) {
             if (skyworthHomes && stockHomes.isNotEmpty()) continue
@@ -310,8 +349,9 @@ object AppCatalog {
      * Places inside firmware apps worth a tile of their own. Xiaomi's children's mode lives in
      * PatchWall, which owners otherwise never open: it is where the children's channel is, and the
      * reason to go back to PatchWall at all in a home with Aerial (issue #332). Started directly
-     * (KidsHomeActivity on MiTV-MFTR0), it is not PatchWall's home screen, so Home Guard leaves it
-     * in front; Home comes back to Aerial.
+     * (KidsHomeActivity on MiTV-MFTR0), it is not PatchWall's home screen; MainActivity still marks
+     * it opened on purpose, as the guard can see only its package (issue #1918). Home comes back to
+     * Aerial.
      */
     private fun shortcuts(context: Context, pm: PackageManager): List<AppEntry> {
         val kids = Intent("android.intent.action.ENTER_KIDS_MODE").setPackage("com.mitv.tvhome")
@@ -395,7 +435,7 @@ object AppCatalog {
         val label = ai.loadLabel(pm).toString().trim().ifEmpty { pi.packageName }
         val bannerId = ai.banner.takeIf { it != 0 } ?: pi.activities?.firstOrNull { it.bannerResource != 0 }?.bannerResource ?: 0
         val banner = drawable(bannerId)?.takeIf { it.intrinsicWidth >= it.intrinsicHeight * 4 / 3 }
-        val recipe = TileRecipes.of(pi.packageName)
+        val recipe = TileRecipes.of(pi.packageName, pm)
         val drawn = recipe?.glyph?.let { TileArtFactory.glyphTile(recipe.top ?: 0, recipe.bottom ?: 0, it) }
         val art = drawn ?: if (banner != null && recipe?.useIcon != true) TileArtFactory.fromBanner(banner)
             else TileArtFactory.fromIcon(drawable(ai.icon) ?: return null, recipe)
@@ -424,9 +464,11 @@ object AppCatalog {
      * library: for the phone page to show beside the library's. Off the main thread.
      */
     fun ownArt(context: Context, entry: AppEntry): TileArt? = runCatching {
+        // A firmware app's own tile is Aerial's, as Home draws it without a library picture.
+        drawnByAerial[entry.packageName]?.let { return@runCatching TileArtFactory.forSystem(it) }
         val pm = context.packageManager
         val info = pm.getActivityInfo(entry.component, 0)
-        fromApp(pm, info, banner(pm, info, entry.leanback), TileRecipes.of(entry.packageName))
+        fromApp(pm, info, banner(pm, info, entry.leanback), TileRecipes.of(entry.packageName, pm))
     }.getOrNull()
 
     private fun entry(
@@ -439,6 +481,8 @@ object AppCatalog {
         val stamp = runCatching { pm.getPackageInfo(pkg, 0).lastUpdateTime }.getOrDefault(0L) + CustomIcons.stamp(pkg) +
             IconLibrary.stamp(pkg) + if (stockHome) 1 else 0
         val system = (info.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        val ownTile = if (stockHome) SystemTile.Home else if (system) SYSTEM_TILES[pkg] ?: byCategory[pkg]?.takeIf { TileRecipes.of(pkg, pm)?.keepsOwnArt != true } else null
+        if (ownTile != null) drawnByAerial[pkg] = ownTile else drawnByAerial.remove(pkg)
         val inMemory = synchronized(cache) { cache[pkg] }?.takeIf { it.stamp == stamp && it.width == TileArtFactory.W }
         if (inMemory == null && later) {
             TileDiskCache.readHeader(pkg, TileDiskCache.key(stamp))?.let { (label, tint) ->
@@ -460,12 +504,12 @@ object AppCatalog {
             // A launcher declared only as a Home has an icon for phones at best (TCL's cyberui: the
             // default robot), so it is drawn as Aerial's own.
             val own = if (stockHome) SystemTile.Home
-                else if (system) SYSTEM_TILES[pkg] ?: byCategory[pkg]?.takeIf { banner == null } else null
+                else if (system) SYSTEM_TILES[pkg] ?: byCategory[pkg]?.takeIf { banner == null && TileRecipes.of(pkg, pm)?.keepsOwnArt != true } else null
             val custom = CustomIcons.load(pkg)
             // Aerial's own tiles for the firmware's apps keep their look; any other app's
             // ready-made picture comes before what Aerial would draw from its banner or icon.
             val library = if (custom == null && (own == null || IconLibrary.pick(pkg) == IconLibrary.Pick.Library)) IconLibrary.load(pkg) else null
-            val recipe = TileRecipes.of(pkg)
+            val recipe = TileRecipes.of(pkg, pm)
             // A tile that cannot be drawn used to drop the app from Home altogether, without a word
             // in the log (com.fongmi.androidtv on TCL MT5879, issue #415). Its icon then, or
             // Android's default one, so it is always there.

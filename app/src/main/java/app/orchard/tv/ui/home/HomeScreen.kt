@@ -71,9 +71,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.orchard.tv.CcPage
+import app.orchard.tv.ControlCenterFocus
 import app.orchard.tv.apps.SourceLooks
 import app.orchard.tv.HomeViewModel
 import app.orchard.tv.Overlay
+import app.orchard.tv.WallpaperFocus
 import app.orchard.tv.R
 import app.orchard.tv.fnos.FnosPlayItem
 import app.orchard.tv.fnos.FnosShelf
@@ -332,7 +334,9 @@ fun HomeScreen(
     val pillRequester = remember { FocusRequester() }
     val appContext = LocalContext.current
     val firmwareInputPanel = remember {
-        SystemProbe.tclInputPanel(appContext) != null || SystemProbe.coocaaInputPanel(appContext)
+        SystemProbe.tclInputPanel(appContext) != null || SystemProbe.coocaaInputPanel(appContext) ||
+            SystemProbe.tianciInputPanel(appContext) || SystemProbe.tclSourceManagerPanel(appContext) ||
+            SystemProbe.tclQuickPanel(appContext)
     }
 
     var focusedKey by remember { mutableStateOf<String?>(null) }
@@ -372,15 +376,20 @@ fun HomeScreen(
         LiveFilm.onHome = liveFilm
         onDispose { if (LiveFilm.onHome === liveFilm) LiveFilm.onHome = null }
     }
-    // A screensaver of aerials over the aerial wallpaper carries the wallpaper's film on, one shot
-    // from Home to screensaver: the apps fade, the clock moves to the corner. Whether the film is
-    // moving already or still on its frame (Back on the top row), as long as Home shows it: on the
-    // top row with nothing over it. A film that does not move within FILM_SAVER_WAIT_MS hands over
-    // to the screensaver's own films.
+    val homeVideo = remember { HomeVideo() }
+    DisposableEffect(homeVideo) {
+        HomeVideo.onHome = homeVideo
+        onDispose { if (HomeVideo.onHome === homeVideo) HomeVideo.onHome = null }
+    }
+    // A screensaver of aerials over the aerial wallpaper, or of the owner's videos over their video
+    // wallpaper, carries the wallpaper's film on, one shot from Home to screensaver: the apps fade,
+    // the clock moves to the corner (saverCarriesWallpaper). Whether the film is moving already or
+    // still on its frame (Back on the top row), as long as Home shows it: on the top row with
+    // nothing over it. A film that does not move within FILM_SAVER_WAIT_MS hands over to the
+    // screensaver's own films.
     var filmFailed by remember(vm.screensaverVisible) { mutableStateOf(false) }
     val filmSaverChosen = remember(vm.screensaverVisible) {
-        vm.screensaverVisible && Wallpapers.selectedId == Wallpapers.LIVE && Wallpapers.screensaver == ScreensaverMode.Aerial &&
-            AerialFormats.screensaverCarriesWallpaper(appContext) &&
+        vm.screensaverVisible && saverCarriesWallpaper(appContext) &&
             (filmCover.value > 0.5f || focusedRow == 0 && overlay == Overlay.None && moving == null)
     }
     val filmSaver = filmSaverChosen && !filmFailed
@@ -416,7 +425,7 @@ fun HomeScreen(
                 Wallpapers.picture(stillSaver, Wallpapers.screenW, Wallpapers.screenH)?.asImageBitmap()
             } ?: return@LaunchedEffect
             coroutineScope {
-                val pushing = if (reduced) null else launch { drawIn(saverPush) }
+                val pushing = if (reduced || AerialSettings.lite) null else launch { drawIn(saverPush) }
                 launch { saverReveal.animateTo(1f, tween(1800, easing = Motion.EaseInOut)) }
                 // Covered by the next photo: nothing of it shows, so it stops drawing.
                 snapshotFlow { stillCarry?.covered == true }.first { it }
@@ -647,7 +656,12 @@ fun HomeScreen(
                         // TCL's firmware opens its own input panel on this key; answering it here
                         // as well drew both panels at once (TCL MT5879, PR #334).
                         if (firmwareInputPanel) return@onPreviewKeyEvent false
-                        vm.overlay = Overlay.ControlCenter(CcPage.Inputs)
+                        // With no inputs listed to Android, the key opens the TV's own input panel,
+                        // as Control Center's Inputs button does: the key reached Aerial and only
+                        // showed an empty Inputs page (Philips 75PUF6393/T3, TV838, MStar, Android
+                        // 6, issue #1580, the reporter's log on 1.99).
+                        vm.overlay = if (vm.sources.isEmpty() && SystemProbe.openInputPicker(appContext)) Overlay.None
+                        else Overlay.ControlCenter(CcPage.Inputs)
                         true
                     }
                     else -> false
@@ -740,9 +754,12 @@ fun HomeScreen(
         // drawn cuts no hole in the window, so the paused film showed as the window's black
         // (Xiaomi MiTV-MFTR0, the aerial wallpaper under Control Center).
         // The hero's artwork covers the screen, so the film rests under it.
-        val filmMoves = vm.filmFront && !heroOn && overlay == Overlay.None && !vm.screensaverVisible && !pastShelf &&
+        val filmMoves = vm.filmFront && !heroOn && !vm.screenOff && overlay == Overlay.None && !vm.screensaverVisible && !pastShelf &&
             !inGrid && moving == null
         val sourceInput = Wallpapers.sourceInput
+        // Nothing over Home blurs it: a paused film stays (why: at LiveWallpaper below).
+        val filmStandsIn = overlay == Overlay.None || overlay is Overlay.ControlCenter || overlay is Overlay.Wallpaper ||
+            (overlay is Overlay.AppMenu && overlay.inFolder == null)
         when {
             Wallpapers.selectedId == Wallpapers.LIVE -> LiveWallpaper(
                 moving = filmMoves,
@@ -754,8 +771,7 @@ fun HomeScreen(
                 // there, the background jumped (another plane and processing; a key frame a second
                 // off where the exact frame did not decode, Xiaomi MiTV-MFTR0 and TCL MT5879); the
                 // menu flashed so as it opened (the owner, MFTR0). In a folder Home is frosted.
-                standIn = overlay == Overlay.None || overlay is Overlay.ControlCenter || overlay is Overlay.Wallpaper ||
-                    (overlay is Overlay.AppMenu && overlay.inFolder == null),
+                standIn = filmStandsIn,
                 panel = overlay != Overlay.None,
                 otherFormatSaver = vm.screensaverVisible && !filmSaver && Wallpapers.screensaver == ScreensaverMode.Aerial &&
                     !AerialFormats.screensaverCarriesWallpaper(appContext),
@@ -766,9 +782,13 @@ fun HomeScreen(
             Wallpapers.isVideo() -> key(Wallpapers.selectedId) {
                 VideoWallpaper(
                     moving = filmMoves,
-                    keep = vm.filmFront && !vm.screensaverVisible,
+                    keep = vm.filmFront && (!vm.screensaverVisible || filmSaver),
+                    hold = filmSaver && vm.filmFront,
+                    home = homeVideo,
+                    standIn = filmStandsIn,
                     lastInputAt = vm.lastInputAt,
                     cover = filmCover,
+                    behindApp = !vm.filmFront,
                 )
             }
             sourceInput != null -> SourceWallpaper(sourceInput, show = vm.resumed && !vm.screensaverVisible, cover = filmCover)
@@ -1035,8 +1055,8 @@ fun HomeScreen(
                                 }
                             },
                             onLongPress = { bounds ->
-                                // Nothing to rearrange in Kids and Elders mode (#1013).
-                                if (moving == null && !Restricted.active) {
+                                // Nothing to rearrange in Kids and Elders mode (#1013), nor on a locked Home.
+                                if (moving == null && !Restricted.active && !vm.noteHomeLocked()) {
                                     focusAfterOverlay = app.key
                                     indexAfterOverlay = gridIndex
                                     vm.overlay = Overlay.AppMenu(app.key, bounds ?: Rect.Zero)
@@ -1077,9 +1097,6 @@ fun HomeScreen(
         homeShot?.let { shot -> Canvas(Modifier.fillMaxSize()) { drawImage(shot) } }
         PanelBackdrop(Wallpapers.frosted.takeIf { Wallpapers.backdrop != null }, { backdropFrost }, { backdropVeil })
 
-
-
-
         // The header's row, the time and weather and the pill, kept out of the drawer so the rows
         // under it scroll while it stays put. With the hero up the hero draws the same row over its
         // artwork, so this one stands down then: one pill on screen, and the one Up leads to.
@@ -1096,10 +1113,18 @@ fun HomeScreen(
             margin = metrics.margin,
             enabled = gridEnabled && moving == null,
             // Down goes back to the top-row tile Up came from, not to the nearest one, which
-            // under the pill is the last of the row (issue #703).
+            // Down goes back to the top-row tile Up came from, not to the nearest one, which
+            // under the pill is the last of the row (issue #703). Left and right do too: an elder
+            // who strays up here presses them and nothing moves (#1215). Without that tile, left is
+            // the row's last and right its first.
             pillModifier = Modifier.focusProperties {
                 val key = focusedKey
-                if (key != null && apps.indexOfFirst { it.key == key } in 0 until columns) down = requester(key)
+                val rowEnd = minOf(apps.size, columns) - 1
+                if (key != null && apps.indexOfFirst { it.key == key } in 0..rowEnd) {
+                    down = requester(key); left = requester(key); right = requester(key)
+                } else if (rowEnd >= 0) {
+                    left = requester(apps[rowEnd].key); right = requester(apps[0].key)
+                }
             },
             onPillFocused = { gained ->
                 // The window hands its first focus to the top-most control; the top row is where Home starts.
@@ -1118,24 +1143,6 @@ fun HomeScreen(
                 vm.overlay = Overlay.ControlCenter()
             },
         )
-        AnimatedVisibility(
-            visible = moving != null,
-            enter = fadeIn(tween(200, easing = Motion.EaseOut)) + slideInVertically(tween(260, easing = Motion.EaseOut)) { it / 2 },
-            exit = fadeOut(tween(150, easing = Motion.EaseOut)) + slideOutVertically(tween(150, easing = Motion.EaseOut)) { it / 2 },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp),
-        ) {
-            // Screens that can be touched also say how to move with a finger.
-            val touch = LocalConfiguration.current.touchscreen != Configuration.TOUCHSCREEN_NOTOUCH
-            BasicText(
-                stringResource(if (touch) R.string.move_hint_touch else R.string.move_hint),
-                style = Type.Body,
-                modifier = Modifier
-                    .liquidGlass(20.dp)
-                    .height(40.dp)
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-            )
-        }
-
         // Once per process, while Home is idle: Control Center, then Personalize, drawn for a few
         // frames, nearly transparent, so that their first opening is not their first draw (see
         // ControlCenter, WallpaperSheet).
@@ -1167,6 +1174,8 @@ fun HomeScreen(
             onClose = { vm.overlay = Overlay.None },
             warm = ccWarm,
             onShelf = !pastShelf,
+            focusInputSettings = (overlay as? Overlay.ControlCenter)?.focusInputSettings == true,
+            focus = (overlay as? Overlay.ControlCenter)?.focus ?: ControlCenterFocus.Default,
         )
 
         FolderView(
@@ -1174,12 +1183,15 @@ fun HomeScreen(
             apps = openFolder?.let { vm.folderApps[it] }.orEmpty(),
             visible = openFolder != null,
             enabled = overlay is Overlay.Folder,
+            movingKey = moving?.takeIf { vm.movingInFolder != null },
             tileW = metrics.tileW,
             tileH = metrics.tileH,
             gap = metrics.gap,
             columns = columns,
             onLaunch = onLaunch,
-            onLongPress = { app, bounds -> vm.overlay = Overlay.AppMenu(app.key, bounds ?: Rect.Zero, inFolder = openFolder) },
+            onLongPress = { app, bounds ->
+                if (!vm.noteHomeLocked()) vm.overlay = Overlay.AppMenu(app.key, bounds ?: Rect.Zero, inFolder = openFolder)
+            },
             onDismiss = { vm.overlay = Overlay.None },
         )
 
@@ -1191,7 +1203,7 @@ fun HomeScreen(
             anchor = menu?.anchor,
             inFolder = menu?.inFolder != null,
             folders = vm.folders(),
-            onMove = { vm.startMove(it) },
+            onMove = { vm.startMove(it, menu?.inFolder) },
             onHide = { key ->
                 closeMenu()
                 vm.hide(key)
@@ -1240,6 +1252,25 @@ fun HomeScreen(
             onDismiss = { closeMenu() },
         )
 
+        // Over an open folder too, where an app can move as well (issue #1344).
+        AnimatedVisibility(
+            visible = moving != null,
+            enter = fadeIn(tween(200, easing = Motion.EaseOut)) + slideInVertically(tween(260, easing = Motion.EaseOut)) { it / 2 },
+            exit = fadeOut(tween(150, easing = Motion.EaseOut)) + slideOutVertically(tween(150, easing = Motion.EaseOut)) { it / 2 },
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp),
+        ) {
+            // Screens that can be touched also say how to move with a finger.
+            val touch = LocalConfiguration.current.touchscreen != Configuration.TOUCHSCREEN_NOTOUCH
+            BasicText(
+                stringResource(if (touch) R.string.move_hint_touch else R.string.move_hint),
+                style = Type.Body,
+                modifier = Modifier
+                    .liquidGlass(20.dp)
+                    .height(40.dp)
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+            )
+        }
+
         KidsSetupSheet(
             visible = overlay is Overlay.Kids,
             candidates = vm.kidsCandidates,
@@ -1250,7 +1281,7 @@ fun HomeScreen(
                 vm.homeResetPending = true
                 KidsWatch.poke()
             },
-            onDismiss = { vm.overlay = Overlay.Wallpaper },
+            onDismiss = { vm.overlay = Overlay.Wallpaper() },
         )
 
         // Locked mid-panel (the day's time ran out with Control Center open): the lock is all there is.
@@ -1269,28 +1300,37 @@ fun HomeScreen(
             apps = vm.hiddenApps,
             onUnhide = { key ->
                 vm.unhide(key)
-                if (vm.hiddenApps.isEmpty()) vm.overlay = Overlay.Wallpaper
+                if (vm.hiddenApps.isEmpty()) vm.overlay = Overlay.Wallpaper(WallpaperFocus.HiddenApps)
             },
             // Hidden apps are reached from Personalization, and Back returns there.
-            onDismiss = { vm.overlay = Overlay.Wallpaper },
+            onDismiss = { vm.overlay = Overlay.Wallpaper(WallpaperFocus.HiddenApps) },
         )
 
         WallpaperSheet(
             visible = overlay is Overlay.Wallpaper,
+            focusTarget = (overlay as? Overlay.Wallpaper)?.focus ?: WallpaperFocus.Default,
             onSettled = { sheetIn = it },
             warm = sheetWarm,
-            onDismiss = { vm.overlay = Overlay.ControlCenter() },
+            onDismiss = { vm.overlay = Overlay.ControlCenter(CcPage.Main, focus = ControlCenterFocus.Personalize) },
             hiddenCount = vm.hiddenApps.size,
             onHiddenApps = { vm.whenUnlocked { vm.overlay = Overlay.HiddenApps } },
+            // Locking needs nothing; unlocking, the PIN where one is set.
+            onHomeLock = { on ->
+                if (on == AerialSettings.homeLocked) Unit
+                else if (on) AerialSettings.chooseHomeLocked(true)
+                else vm.whenUnlocked { AerialSettings.chooseHomeLocked(false); vm.overlay = Overlay.Wallpaper() }
+            },
             onKids = vm::setUpKidsMode,
+            homeStatus = vm.homeStatus,
+            onUpdate = { vm.overlay = Overlay.ControlCenter(CcPage.Update) },
             onStartScreensaver = {
                 vm.overlay = Overlay.None
                 onStartScreensaver()
             },
             onPin = { on ->
-                if (on) vm.overlay = Overlay.Pin(PinMode.Create) { vm.overlay = Overlay.Wallpaper }
+                if (on) vm.overlay = Overlay.Pin(PinMode.Create) { vm.overlay = Overlay.Wallpaper() }
                 // Kids mode cannot be left without a PIN: it goes with it.
-                else vm.whenUnlocked { AerialSettings.choosePin(null); Restricted.chooseEnabled(false); vm.overlay = Overlay.Wallpaper }
+                else vm.whenUnlocked { AerialSettings.choosePin(null); Restricted.chooseEnabled(false); vm.overlay = Overlay.Wallpaper() }
             },
         )
 
@@ -1305,7 +1345,7 @@ fun HomeScreen(
         NoticeBanner(vm.notice, Modifier.align(Alignment.TopCenter).padding(top = 24.dp), vm.noticeGlyph)
 
         Screensaver(visible = vm.screensaverVisible, apps = apps, now = now, skips = vm.screensaverSkips, carry = when {
-                filmSaver -> SaverCarry.Film(liveFilm)
+                filmSaver -> if (Wallpapers.isVideo()) SaverCarry.Video(homeVideo) else SaverCarry.Film(liveFilm)
                 stillCarry != null -> stillCarry
                 else -> null
             },

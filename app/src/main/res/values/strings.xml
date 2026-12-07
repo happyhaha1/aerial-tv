@@ -14,6 +14,7 @@
     <string name="cc_settings">Settings</string>
     <string name="cc_volume">Volume</string>
     <string name="cc_muted">Muted</string>
+    <string name="cc_volume_external">On the sound system</string>
     <string name="cc_home_default">Aerial is your home screen</string>
     <string name="cc_home_guarded">Home Guard is on</string>
     <string name="cc_home_not_default">Not the default home screen</string>
@@ -88,9 +89,12 @@
     <string name="wx_thunder">Thunderstorm</string>
     <string name="wp_daily_latest">Daily Photo</string>
     <string name="wp_live">Moving aerial films. They play while Home is on the top row (either row in two rows) and stop on the frame showing when you go further down to the apps, which stays as the picture; the next film picks up from there.</string>
-    <string name="wp_photos_rotate">My Photos, Daily</string>
+    <string name="wp_photos_rotate">My Photos, in Turn</string>
     <string name="wp_daily_note">Bing\'s photo of the day, changing to the new one every day.</string>
-    <string name="wp_photos_rotate_note">A different one of your photos each day.</string>
+    <string name="wp_photos_rotate_note">Your photos in turn, the next one each day, or as often as you choose below.</string>
+    <string name="st_photo_every">Next Photo</string>
+    <string name="st_photo_every_day">Daily</string>
+    <string name="st_photo_every_hint">How often Home moves on to the next of your photos.</string>
     <string name="wp_photo_note">Your photo. Scan the code on the right to send more from your phone.</string>
     <string name="wp_auto_note">Light taken from the selected app\'s artwork.</string>
     <string name="wp_screensaver">Screensaver</string>
@@ -131,6 +135,11 @@
     <string name="st_clock_small">Small</string>
     <string name="st_clock_large">Large</string>
     <string name="st_clock_size_hint">Small puts the time and weather in one line in the corner. Large puts a big clock at the top of the screen, the date over it and the weather under it.</string>
+    <string name="st_clock_hours">Time</string>
+    <string name="st_clock_hours_system">As the TV</string>
+    <string name="st_clock_hours_24">24-Hour</string>
+    <string name="st_clock_hours_12">12-Hour</string>
+    <string name="st_clock_hours_hint">As the TV follows the TV’s own time setting, and shows 24-hour time where it has none.</string>
     <string name="st_names">App Names</string>
     <string name="st_names_focused">Selected App</string>
     <string name="st_names_all">All Apps</string>
@@ -153,6 +162,9 @@
     <string name="st_off">Off</string>
     <string name="st_hidden_apps">Hidden Apps</string>
     <string name="st_hidden_apps_hint">Apps hidden from Home are kept here, to put back. With a parental PIN set, it asks for the PIN first.</string>
+    <string name="st_home_lock">Lock Home</string>
+    <string name="st_home_lock_hint">When on, holding OK or pressing Menu on an app opens no menu, so apps can’t be moved, hidden or uninstalled by accident. With a parental PIN, turning it off asks for the PIN.</string>
+    <string name="home_locked_notice">Home is locked. To arrange apps, turn off Lock Home in Personalize.</string>
     <string name="st_hidden_none">None</string>
     <string name="st_hidden_count">%d</string>
     <string name="st_focus_high">High Contrast</string>
@@ -166,6 +178,10 @@
     <string name="st_effects_hint">Lite draws plain panels and the selected app without its sheen, and keeps the screen at 60 Hz: for TVs that stutter.</string>
     <string name="st_effects_auto_lite_hint">This TV has little memory or an older Android, so Auto uses Lite.</string>
     <string name="cc_inputs_settings">Input Settings</string>
+    <string name="cc_inputs_list">Show in the List</string>
+    <string name="cc_inputs_list_hint">Untick inputs this TV lists but does not have, or that you never use. They leave the list and Home.</string>
+    <string name="cc_inputs_cec">Switch When a Device Turns On</string>
+    <string name="cc_inputs_cec_hint">When a console or a box turns itself on over HDMI-CEC (One Touch Play), the TV switches to its input, as the TV’s own home screen does. Not every TV says when this happens; Amlogic TVs such as many Xiaomi models do, and on Whaley TVs it works while Aerial’s Home is in front.</string>
     <string name="cc_inputs_pin">Show on Home (any number)</string>
     <string name="cc_inputs_boot">When the TV Turns On (one)</string>
     <string name="cc_inputs_boot_none">Nothing, stay on Aerial</string>
@@ -223,7 +239,9 @@
     <string name="weather_rain">Rain</string>
     <string name="weather_snow">Snow</string>
     <string name="weather_thunder">Thunderstorms</string>
+    <string name="weather_temperature">%1$d°</string>
     <string name="weather_high_low">H:%1$d°  L:%2$d°</string>
+    <string name="weather_hours_ago">%d h ago</string>
     <string name="st_columns">Apps per Row</string>
     <string name="st_columns_hint">How many apps fit across Home, and in folders. Six shows more at a glance; four makes them larger, easier to see from across the room.</string>
     <string name="st_peek">Second Row</string>
@@ -333,6 +351,9 @@
     <string name="danmu_speed">Danmaku speed</string>
     <string name="danmu_setting_value">%1$s: %2$s</string>
     <string name="danmu_area_value">%1$d%%</string>
+||||||| f6d3c3c
+    <string name="ss_show_caption">Place</string>
+    <string name="ss_show_caption_hint">The place name bottom left on the aerial screensaver, and the picture\'s title on the photo screensaver.</string>
 
     <!-- Kids and Elders mode (settings/Restricted) -->
     <string name="kids_title">Kids and Elders</string>
@@ -388,4 +409,12 @@
     <string name="kids_blocked">%s is not allowed here</string>
     <string name="kids_warn">%d min of TV left</string>
     <string name="kids_warn_break">A break in %d min</string>
+    <string name="a11y_delete">Delete</string>
+    <string name="cc_about">About Aerial</string>
+    <string name="cc_about_update">Software Update</string>
+    <string name="cc_about_latest">Up to Date</string>
+    <string name="cc_about_version">Version %1$s</string>
+    <string name="ss_sleep">Standby</string>
+    <string name="ss_sleep_hint">No screensaver: when the time comes, the TV goes to standby, as with its power button. Many TVs then wake only with the power button.</string>
+    <string name="cc_update_to">Update to %1$s</string>
 </resources>

@@ -68,6 +68,12 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
@@ -414,6 +420,14 @@ fun AppTile(
                     )
                 }
                 .focusProperties { if (rowEnd) right = FocusRequester.Cancel }
+                // The tile's name for a screen reader (TalkBack, issue #1476), whether or not it is
+                // drawn under the tile; double tap opens the app, a long one opens its menu.
+                .semantics {
+                    contentDescription = app.label
+                    role = Role.Button
+                    onClick { Sounds.select(); click(bounds); true }
+                    onLongClick { Sounds.select(); longPress(bounds); true }
+                }
                 .focusable(enabled),
         ) {
             Spacer(Modifier.fillMaxSize().drawWithCache {
@@ -537,6 +551,8 @@ fun AppTile(
                     // Only the focused app shows its name. With every name shown, the others stay a
                     // little dimmer than the focused one.
                     alpha = (if (AerialSettings.showAllNames) 0.7f + 0.3f * lift else lift) * opacity()
+                    // Keep the shadow outside the text bounds when the name is dimmed or fading.
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
                     // Sits just under the lifted tile, and rises into place as it appears.
                     translationY = height.toPx() * (scale - 1f) / 2f - (1f - lift) * 6.dp.toPx() +
                         if (nameOnPlate) 0f else ring * ringIn * (RingGap + RingWidth).toPx() * scale

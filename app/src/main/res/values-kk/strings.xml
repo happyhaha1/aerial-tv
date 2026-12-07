@@ -11,6 +11,7 @@
     <string name="cc_settings">Параметрлер</string>
     <string name="cc_volume">Дыбыс деңгейі</string>
     <string name="cc_muted">Дыбыс өшірулі</string>
+    <string name="cc_volume_external">Аудиожүйеде</string>
     <string name="cc_home_default">Aerial — сіздің басты экраныңыз</string>
     <string name="cc_home_guarded">Home Guard қосулы</string>
     <string name="cc_home_not_default">Әдепкі басты экран емес</string>
@@ -80,9 +81,12 @@
     <string name="wx_thunder">Нөсер</string>
     <string name="wp_daily_latest">Әрқашан бүгінгісі</string>
     <string name="wp_live">Аэрожиын · басты экранның жоғарғы қатарында ойнайды (екі қатарлы көріністе — екі қатарда да)</string>
-    <string name="wp_photos_rotate">Күніне біреуі</string>
+    <string name="wp_photos_rotate">Кезекпен</string>
     <string name="wp_daily_note">Bing күн суреті, күн сайын жаңасына ауысады.</string>
-    <string name="wp_photos_rotate_note">Күн сайын фотоларыңыздың басқасы.</string>
+    <string name="wp_photos_rotate_note">Фотоларыңыз кезекпен: келесісі күн сайын немесе төменде таңдағаныңыздай жиі.</string>
+    <string name="st_photo_every">Келесі фото</string>
+    <string name="st_photo_every_day">Күн сайын</string>
+    <string name="st_photo_every_hint">Басты экран келесі фотоға қаншалықты жиі ауысады.</string>
     <string name="wp_photo_note">Сіздің фотоңыз. Телефоннан тағы жіберу үшін оң жақтағы кодты сканерлеңіз.</string>
     <string name="wp_auto_note">Жарық таңдалған қолданбаның суретінен алынады.</string>
     <string name="wp_screensaver">Экран қорғаушы</string>
@@ -123,6 +127,11 @@
     <string name="st_clock_small">Кіші</string>
     <string name="st_clock_large">Үлкен</string>
     <string name="st_clock_size_hint">«Кіші» уақыт пен ауа райын бұрышта бір жолда көрсетеді. «Үлкен» экранның жоғарғы жағына үлкен сағатты, оның үстіне күнді, астына ауа райын қояды.</string>
+    <string name="st_clock_hours">Уақыт пішімі</string>
+    <string name="st_clock_hours_system">ТД сияқты</string>
+    <string name="st_clock_hours_24">24 сағат</string>
+    <string name="st_clock_hours_12">12 сағат</string>
+    <string name="st_clock_hours_hint">«ТД сияқты» теледидардың уақыт параметріне сүйенеді, ол болмаса 24 сағатты көрсетеді.</string>
     <string name="st_names">Қолданба атаулары</string>
     <string name="st_names_focused">Таңдалған қолданба</string>
     <string name="st_names_all">Барлық қолданбалар</string>
@@ -145,6 +154,9 @@
     <string name="st_off">Өшірулі</string>
     <string name="st_hidden_apps">Жасырын қолданбалар</string>
     <string name="st_hidden_apps_hint">Басты экраннан жасырылған қолданбалар қайтару үшін осында сақталады. Ата-аналық PIN-код орнатылған болса, алдымен сол сұралады.</string>
+    <string name="st_home_lock">Экранды бекіту</string>
+    <string name="st_home_lock_hint">Қосулы болса, қолданбада OK түймесін басып тұру немесе «Мәзір» мәзірді ашпайды, сондықтан қолданбаларды байқаусызда жылжыту, жасыру не жою мүмкін емес. Ата-ана PIN коды болса, өшіру үшін PIN керек.</string>
+    <string name="home_locked_notice">Экран бекітілген. Қолданбаларды реттеу үшін «Жекелендіру» бөлімінде «Экранды бекіту» параметрін өшіріңіз.</string>
     <string name="st_hidden_none">Жоқ</string>
     <string name="st_hidden_count">%d</string>
     <string name="st_focus_high">Жоғары контраст</string>
@@ -158,6 +170,10 @@
     <string name="st_effects_hint">Жеңіл: панельдер қарапайым, таңдалған қолданбада жылтыр жоқ, экран 60 Гц-те қалады. Кідіретін теледидарларға арналған.</string>
     <string name="st_effects_auto_lite_hint">Бұл теледидарда жад аз немесе Android ескі, сондықтан «Авто» жеңілді таңдайды.</string>
     <string name="cc_inputs_settings">Көздер параметрлері</string>
+    <string name="cc_inputs_list">Тізімде көрсету</string>
+    <string name="cc_inputs_list_hint">Теледидарда жоқ немесе пайдаланбайтын көздерден белгіні алыңыз. Олар тізімнен және басты экраннан жоғалады.</string>
+    <string name="cc_inputs_cec">Құрылғы қосылғанда ауысу</string>
+    <string name="cc_inputs_cec_hint">Консоль немесе приставка HDMI-CEC арқылы қосылғанда (One Touch Play), теледидар оның көзіне ауысады, өзінің басты экраны сияқты. Әр теледидар бұл туралы хабарламайды; Amlogic теледидарлары (көптеген Xiaomi) хабарлайды, ал Whaley теледидарларында бұл Aerial басты экраны ашық тұрғанда жұмыс істейді.</string>
     <string name="cc_inputs_pin">Басты экранда көрсету (кез келген саны)</string>
     <string name="cc_inputs_boot">Теледидар қосылғанда (біреу)</string>
     <string name="cc_inputs_boot_none">Ештеңе, Aerial-де қалу</string>
@@ -215,7 +231,9 @@
     <string name="weather_rain">Жаңбыр</string>
     <string name="weather_snow">Қар</string>
     <string name="weather_thunder">Найзағай</string>
+    <string name="weather_temperature">%1$d°</string>
     <string name="weather_high_low">Макс.: %1$d°  Мин.: %2$d°</string>
+    <string name="weather_hours_ago">%d сағ бұрын</string>
     <string name="st_columns">Қатардағы қолданбалар</string>
     <string name="st_columns_hint">Басты экранда және қалталарда бір қатарға қанша қолданба сыяды. Алты — бірден көбірек көрінеді; төрт — үлкенірек, алыстан жақсы көрінеді.</string>
     <string name="st_peek">Екінші қатар</string>
@@ -325,6 +343,9 @@
     <string name="danmu_speed">Данмаку жылдамдығы</string>
     <string name="danmu_setting_value">%1$s: %2$s</string>
     <string name="danmu_area_value">%1$d%%</string>
+||||||| f6d3c3c
+    <string name="ss_show_caption">Орын</string>
+    <string name="ss_show_caption_hint">Аэрожиын экран қорғауышында төменгі сол жақтағы орын атауы, фото экран қорғауышында сурет атауы.</string>
 
     <!-- Kids and Elders mode (settings/Restricted) -->
     <string name="kids_title">Балалар мен қарттар</string>
@@ -380,4 +401,12 @@
     <string name="kids_blocked">«%s» мұнда қолжетімсіз</string>
     <string name="kids_warn">%d мин қалды</string>
     <string name="kids_warn_break">%d минуттан кейін үзіліс</string>
+    <string name="a11y_delete">Жою</string>
+    <string name="cc_about">Aerial туралы</string>
+    <string name="cc_about_update">Жаңарту</string>
+    <string name="cc_about_latest">Соңғы нұсқа</string>
+    <string name="cc_about_version">Нұсқа %1$s</string>
+    <string name="ss_sleep">Ұйқы</string>
+    <string name="ss_sleep_hint">Экран сақтағышсыз: уақыт келгенде теледидар қуат түймесін басқандай күту режиміне өтеді. Көп теледидар кейін тек қуат түймесімен қосылады.</string>
+    <string name="cc_update_to">%1$s нұсқасына жаңарту</string>
 </resources>

@@ -127,6 +127,16 @@ class ControlCenter(
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.pxi(16f), Ui.pxi(16f), Ui.pxi(16f), Ui.pxi(16f)) }
 
+    /** The time and date at the top, kept current while the panel is open (issue #1588). */
+    private var timeLabel: TextView? = null
+    private var dateLabel: TextView? = null
+
+    /** Called by Home on the minute and when the TV's clock is set. */
+    fun refreshTime() {
+        timeLabel?.text = timeText(context)
+        dateLabel?.text = dateText()
+    }
+
     init {
         // The veil over Home: the full app's 45% black.
         addView(View(context).apply { setBackgroundColor(0x73000000) }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -141,7 +151,7 @@ class ControlCenter(
             CcPage.Inputs -> inputs()
         }
         // In Kids mode on leaving it, as the full app.
-        focusFirst(if (page == CcPage.Main && Kids.active) 1 else 0)
+        focusFirst(if (page == CcPage.Main && Kids.active && OutputDevice.showsVolume(context)) 1 else 0)
     }
 
     private fun volumeRow(): SliderRow = SliderRow(
@@ -154,15 +164,16 @@ class ControlCenter(
 
     /** Kids and Elders mode's page, as the full app's KidsPage: the time, volume, the day's time left, leaving. */
     private fun kidsMain() {
-        col.add(context.label(timeText(context), 27.3f, 600, spacingEm = 0.05f))
-        col.add(context.label(dateText(), 13f, 500, Ui.SECONDARY), top = 4f)
+        col.add(context.label(timeText(context), 27.3f, 600, spacingEm = 0.05f).also { timeLabel = it })
+        col.add(context.label(dateText(), 13f, 500, Ui.SECONDARY).also { dateLabel = it }, top = 4f)
         kidsTimeLine(context)?.let { col.add(context.label(it, 13f, 500, Ui.SECONDARY), top = 6f) }
-        val volume = volumeRow()
-        col.add(volume, top = 12f)
+        // A box or stick with its volume fixed has no sound level of its own (OutputDevice, #1307).
+        val volume = if (OutputDevice.showsVolume(context)) volumeRow() else null
+        if (volume != null) col.add(volume, top = 12f)
         val leave = MenuRow(context, Glyph.Shield, context.getString(if (Kids.kind == KidsKind.Kids) R.string.cc_kids_leave else R.string.cc_elders_leave))
             .apply { action = kidsLeave }
-        col.add(leave, top = 6f)
-        row(volume)
+        col.add(leave, top = if (volume != null) 6f else 12f)
+        if (volume != null) row(volume)
         row(leave)
     }
 
@@ -170,8 +181,8 @@ class ControlCenter(
         // The time (Type.SmallClock at LargeTitle × 1.05) and date (Callout); the network on the right.
         val head = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
         val times = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        times.addView(context.label(timeText(context), 27.3f, 600, spacingEm = 0.05f))
-        times.add(context.label(dateText(), 13f, 500, Ui.SECONDARY), top = 4f)
+        times.addView(context.label(timeText(context), 27.3f, 600, spacingEm = 0.05f).also { timeLabel = it })
+        times.add(context.label(dateText(), 13f, 500, Ui.SECONDARY).also { dateLabel = it }, top = 4f)
         head.addView(times, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val (netGlyph, netName, netLevel, netVpn) = network(context)
         val net = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -188,12 +199,21 @@ class ControlCenter(
         val inputs = RoundButton(context, Glyph.Input, context.getString(R.string.cc_inputs)).apply {
             action = {
                 if (SystemIntents.xiaomiInputs(context).isNotEmpty()) goTo(CcPage.Inputs)
+                // The TV's own input list where its remote's key shows one (SystemIntents): the
+                // panel goes away then, as it does for an app; another make's picker keeps it.
+                else if (SystemIntents.openInputsPanel(context)) close()
                 else if (!SystemIntents.openInputPicker(context)) noInputs()
             }
         }
         val netButton = RoundButton(context, netGlyph, context.getString(R.string.cc_network)).apply {
             level = netLevel
-            action = { locked { open(SystemIntents.network(context, netGlyph == Glyph.Ethernet)) } }
+            action = {
+                locked {
+                    // The TV's own network page where its remote's key shows one (SystemIntents).
+                    if (SystemIntents.openNetworkPanel(context)) close()
+                    else open(SystemIntents.network(context, netGlyph == Glyph.Ethernet))
+                }
+            }
         }
         val settings = RoundButton(context, Glyph.Gear, context.getString(R.string.cc_settings)).apply {
             action = {
@@ -213,12 +233,16 @@ class ControlCenter(
         col.add(buttons, top = 12f)
         row(inputs, netButton, settings)
 
-        val volume = volumeRow()
-        col.add(volume, top = 12f)
-        row(volume)
+        // A box or stick has neither a panel nor, with its volume fixed, a sound level of its own (#1307).
+        if (OutputDevice.showsVolume(context)) {
+            val volume = volumeRow()
+            col.add(volume, top = 12f)
+            row(volume)
+        }
 
         // Brightness where Lite can set the panel's (Brightness), else the TV's own picture settings.
-        if (Brightness.level(context) != null) {
+        if (!OutputDevice.showsBrightness() || Brightness.hidden(context)) Unit
+        else if (Brightness.level(context) != null) {
             val brightness = SliderRow(
                 context,
                 glyph = { Glyph.Sun },
@@ -254,14 +278,7 @@ class ControlCenter(
             row(boot)
         }
 
-        // Whether Lite is the TV's Home, and the version.
-        val status = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(Ui.pxi(14f), 0, Ui.pxi(14f), 0) }
-        val home = isHome(context)
-        status.addView(Dot(context, if (home) Ui.GREEN else 0xFFFF9F0A.toInt()), LinearLayout.LayoutParams(Ui.pxi(7f), Ui.pxi(7f)))
-        status.addView(context.label(context.getString(if (home) R.string.cc_home_default else R.string.cc_home_not_default), 11f, 500, Ui.SECONDARY),
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = Ui.pxi(8f) })
-        status.addView(context.label("Aerial Lite " + version(context), 11f, 500, Ui.TERTIARY))
-        col.add(status, top = 8f)
+        // Whether Lite is the TV's Home, and the version, are at the bottom of Personalize (#1606).
     }
 
     /** What the TV starts on: an app is chosen from its tile's menu; here it shows, and "nothing" clears it. */
@@ -414,6 +431,7 @@ class Personalize(
     private val onWallpaper: (String) -> Unit,
     private val onLayout: () -> Unit,
     private val onHidden: () -> Unit,
+    private val onHomeLock: (Boolean) -> Unit,
     private val onSaverNow: () -> Unit,
     private val onPin: (Boolean) -> Unit,
     private val onKids: () -> Unit = {},
@@ -498,6 +516,19 @@ class Personalize(
         col.add(context.label(context.getString(R.string.wp_title), 26f, 600, display = true, spacingEm = -0.015f))
         col.add(section(R.string.wp_wallpaper), top = 16f)
         wallpaperRow()
+        // How often "My Photos, in turn" moves on (issue #1314); there whenever that card is.
+        // Built once with the panel, so not only while it is the one chosen, as in the full app.
+        if (Wallpapers.items.count { it.kind == WallpaperKind.Photo } > 1) group {
+            choices(R.string.st_photo_every, string(R.string.st_photo_every_hint),
+                LiteSettings.PHOTO_MINUTES.map { m ->
+                    m to when {
+                        m >= LiteSettings.DAY_MINUTES -> string(R.string.st_photo_every_day)
+                        m >= 60 -> context.getString(R.string.kids_h, m / 60)
+                        else -> context.getString(R.string.kids_m, m)
+                    }
+                },
+                LiteSettings.photoMinutes) { LiteSettings.choosePhotoMinutes(it); onLayout() }
+        }
 
         col.add(section(R.string.st_home_layout), top = 6f)
         group {
@@ -515,6 +546,8 @@ class Personalize(
             val hidden = Chip(context, if (hiddenCount == 0) string(R.string.st_hidden_none) else context.getString(R.string.st_hidden_count, hiddenCount), { false }, Glyph.ChevronRight)
                 .apply { action = onHidden }
             settingRow(R.string.st_hidden_apps, string(R.string.st_hidden_apps_hint), listOf(hidden))
+            choices(R.string.st_home_lock, string(R.string.st_home_lock_hint), listOf(false to R.string.st_off, true to R.string.st_on),
+                LiteSettings.homeLocked) { if (it != LiteSettings.homeLocked) onHomeLock(it) }
         }
         col.add(space(context, 10f))
         group {
@@ -522,21 +555,33 @@ class Personalize(
                 LiteSettings.clockRight) { LiteSettings.chooseClockRight(it); onLayout() }
             choices(R.string.st_clock_size, string(R.string.st_clock_size_hint), listOf(false to R.string.st_clock_small, true to R.string.st_clock_large),
                 LiteSettings.largeClock) { LiteSettings.chooseLargeClock(it); onLayout() }
+            choices(R.string.st_clock_hours, string(R.string.st_clock_hours_hint),
+                listOf(ClockHours.System to R.string.st_clock_hours_system, ClockHours.H24 to R.string.st_clock_hours_24, ClockHours.H12 to R.string.st_clock_hours_12),
+                LiteSettings.clockHours) { LiteSettings.chooseClockHours(it); onLayout() }
             choices(R.string.wp_weather, null, listOf(true to R.string.st_on, false to R.string.st_off),
                 LiteSettings.showWeather) { LiteSettings.chooseShowWeather(it); onLayout() }
         }
         col.add(space(context, 10f))
         group {
-            choices(R.string.st_focus_style, string(if (LiteSettings.focusStyle == FocusStyle.HighContrast) R.string.st_focus_high_hint else R.string.st_focus_standard_hint),
+            choices(R.string.st_focus_style, null,
                 listOf(FocusStyle.HighContrast to R.string.st_focus_high, FocusStyle.Standard to R.string.st_focus_standard),
-                LiteSettings.focusStyle) { LiteSettings.chooseFocusStyle(it); onLayout() }
-            choices(R.string.st_sounds, string(if (LiteSettings.uiSounds == UiSounds.Tv) R.string.st_sounds_tv_hint else R.string.st_sounds_hint),
+                LiteSettings.focusStyle, hintOf = { string(if (it == FocusStyle.HighContrast) R.string.st_focus_high_hint else R.string.st_focus_standard_hint) },
+            ) { LiteSettings.chooseFocusStyle(it); onLayout() }
+            choices(R.string.st_sounds, null,
                 listOf(UiSounds.Tv to R.string.st_sounds_tv, UiSounds.Aerial to R.string.st_sounds_aerial, UiSounds.Off to R.string.st_off),
-                LiteSettings.uiSounds) { LiteSettings.chooseUiSounds(it); Sounds.prepare() }
-            choices(R.string.st_effects,
-                string(if (LiteSettings.effects == Effects.Auto && !(context as android.app.Activity).window.decorView.isHardwareAccelerated) R.string.st_effects_auto_lite_hint else R.string.st_effects_hint),
+                LiteSettings.uiSounds, hintOf = {
+                    when (it) {
+                        UiSounds.Tv -> string(R.string.st_sounds_tv_hint)
+                        UiSounds.Aerial -> string(R.string.st_sounds_hint)
+                        else -> null
+                    }
+                },
+            ) { LiteSettings.chooseUiSounds(it); Sounds.prepare() }
+            val software = !(context as android.app.Activity).window.decorView.isHardwareAccelerated
+            choices(R.string.st_effects, null,
                 listOf(Effects.Auto to R.string.st_effects_auto, Effects.Full to R.string.st_effects_full, Effects.Lite to R.string.st_effects_lite),
-                LiteSettings.effects) { LiteSettings.chooseEffects(it); onLayout() }
+                LiteSettings.effects, hintOf = { string(if (it == Effects.Auto && software) R.string.st_effects_auto_lite_hint else R.string.st_effects_hint) },
+            ) { LiteSettings.chooseEffects(it); onLayout() }
         }
 
         col.add(section(R.string.wp_screensaver), top = 22f)
@@ -547,17 +592,23 @@ class Personalize(
                 ScreensaverMode.Photos to R.string.ss_photos,
                 ScreensaverMode.Clock to R.string.ss_clock,
                 ScreensaverMode.Videos to R.string.ss_videos,
-            ).map { (m, label) -> Chip(context, string(label), { Wallpapers.screensaver == m }).apply { action = { Wallpapers.chooseScreensaver(m); refreshChips() } } }
+            )
+            val chips = kinds.map { (m, label) -> Chip(context, string(label), { Wallpapers.screensaver == m }).apply { action = { Wallpapers.chooseScreensaver(m); refreshChips() } } }
             val start = Chip(context, string(R.string.ss_start), { false }, Glyph.Play).apply { action = onSaverNow }
-            settingRow(R.string.ss_kind, when {
-                mode == ScreensaverMode.Videos -> string(R.string.ss_videos_hint)
-                Wallpapers.screensaverFollows -> string(R.string.ss_follow_hint)
+            // Each chip's own note (the chosen one's on "Start Now"), as in the full app (#1782).
+            fun kindHint(m: ScreensaverMode) = when {
+                m == ScreensaverMode.Videos -> string(R.string.ss_videos_hint)
+                m == mode && Wallpapers.screensaverFollows -> string(R.string.ss_follow_hint)
                 LiteSettings.backStartsScreensaver -> string(R.string.ss_back_hint)
                 else -> null
-            }, kinds + start)
+            }
+            settingRow(R.string.ss_kind, kindHint(mode), chips + start)
+            chips.forEachIndexed { i, chip -> hints[chip] = kindHint(kinds[i].first) to cardNoteView!! }
             // The clock screensaver is its clock, and the others show none.
             if (mode == ScreensaverMode.Aerial || mode == ScreensaverMode.Photos) choices(R.string.ss_show_time, string(R.string.ss_show_time_hint),
                 listOf(true to R.string.st_on, false to R.string.st_off), LiteSettings.screensaverClock) { LiteSettings.chooseScreensaverClock(it) }
+            if (mode == ScreensaverMode.Aerial || mode == ScreensaverMode.Photos) choices(R.string.ss_show_caption, string(R.string.ss_show_caption_hint),
+                listOf(true to R.string.st_on, false to R.string.st_off), LiteSettings.screensaverCaption) { LiteSettings.chooseScreensaverCaption(it) }
             choices(R.string.ss_delay, null, LiteSettings.screensaverChoices.map { it to if (it == LiteSettings.NEVER) string(R.string.ss_never) else context.getString(R.string.ss_minutes, it) },
                 LiteSettings.screensaverMinutes) { LiteSettings.chooseScreensaverMinutes(it) }
             choices(R.string.ss_back, string(R.string.ss_back_choice_hint), listOf(true to R.string.ss_back_on, false to R.string.ss_back_off),
@@ -569,7 +620,7 @@ class Personalize(
             settingRow(R.string.wp_weather_city, null, emptyList(), value = weatherValue())
         }
         col.add(space(context, 10f))
-        // The last row: one row says what it is; a title over it would only repeat it.
+        // One row says what it is; a title over it would only repeat it.
         group(string(R.string.st_pin_hint)) {
             choices(R.string.st_pin, null, listOf(false to R.string.st_pin_off, true to R.string.st_pin_on), LiteSettings.pinSet) { on ->
                 if (LiteSettings.pinSet != on) onPin(on)
@@ -580,6 +631,14 @@ class Personalize(
                 else -> R.string.kids_kind_elders
             }), { false }, Glyph.ChevronRight).apply { action = onKids }
             settingRow(R.string.st_kids, string(R.string.st_kids_hint), listOf(kids))
+        }
+
+        // About, last, as the full app (#1606): whether Lite is the TV's Home, and the version.
+        col.add(section(R.string.cc_about), top = 22f)
+        group(context.getString(R.string.cc_about_version, ControlCenter.version(context)) + " · Lite") {
+            val home = ControlCenter.isHome(context)
+            settingRow(if (home) R.string.cc_home_default else R.string.cc_home_not_default, null, emptyList(),
+                value = context.label("●", 14f, 500, if (home) Ui.GREEN else 0xFFFF9F0A.toInt()))
         }
     }
 
@@ -639,14 +698,18 @@ class Personalize(
         if (controls.isNotEmpty()) row(*controls.toTypedArray())
     }
 
-    /** A row of chips for one of a few values; [labels] are string ids or the text itself. */
-    private fun <T> choices(label: Int, hint: String?, labels: List<Pair<T, Any>>, current: T, choose: (T) -> Unit) {
+    /**
+     * A row of chips for one of a few values; [labels] are string ids or the text itself. With
+     * [hintOf], each chip shows its own value's note while focused (the full app's issue #1782).
+     */
+    private fun <T> choices(label: Int, hint: String?, labels: List<Pair<T, Any>>, current: T, hintOf: ((T) -> String?)? = null, choose: (T) -> Unit) {
         val chips = labels.map { (v, text) ->
             Chip(context, if (text is Int) string(text) else text.toString(), { current == v }).apply {
                 action = { if (current != v) { choose(v); refreshChips() } }
             }
         }
         settingRow(label, hint, chips)
+        if (hintOf != null) chips.forEachIndexed { i, chip -> hints[chip] = hintOf(labels[i].first) to cardNoteView!! }
     }
 
     /** Where the weather is for and what it is now; the city is set on the phone page. */
@@ -662,7 +725,7 @@ class Personalize(
                 Weather.Kind.Snow -> R.string.wx_snow
                 Weather.Kind.Thunder -> R.string.wx_thunder
             })
-            listOfNotNull(Weather.place, "${w.celsius}° $kind").joinToString(" · ")
+            listOfNotNull(Weather.place, context.getString(R.string.weather_temperature, w.celsius) + " $kind").joinToString(" · ")
         } else string(R.string.wp_weather_none)
         return context.label(text, 14f, 500, Ui.SECONDARY)
     }
